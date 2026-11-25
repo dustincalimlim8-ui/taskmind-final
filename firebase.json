@@ -1,1 +1,39 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"taskmind-64ac1","appId":"1:77034538207:android:149219d896b6f64358956a","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"taskmind-64ac1","configurations":{"android":"1:77034538207:android:149219d896b6f64358956a","ios":"1:77034538207:ios:d944885588b1be3158956a","macos":"1:77034538207:ios:d944885588b1be3158956a","web":"1:77034538207:web:a1e29bd08219c47158956a","windows":"1:77034538207:web:9bb3ffb7252cade758956a"}}}}}}
+{
+    "flutter":  {
+                    "platforms":  {
+                                      "android":  {
+                                                      "default":  {
+                                                                      "projectId":  "taskmind-64ac1",
+                                                                      "appId":  "1:77034538207:android:149219d896b6f64358956a",
+                                                                      "fileOutput":  "android/app/google-services.json"
+                                                                  }
+                                                  },
+                                      "dart":  {
+                                                   "lib/firebase_options.dart":  {
+                                                                                     "projectId":  "taskmind-64ac1",
+                                                                                     "configurations":  {
+                                                                                                            "android":  "1:77034538207:android:149219d896b6f64358956a",
+                                                                                                            "ios":  "1:77034538207:ios:d944885588b1be3158956a",
+                                                                                                            "macos":  "1:77034538207:ios:d944885588b1be3158956a",
+                                                                                                            "web":  "1:77034538207:web:a1e29bd08219c47158956a",
+                                                                                                            "windows":  "1:77034538207:web:9bb3ffb7252cade758956a"
+                                                                                                        }
+                                                                                 }
+                                               }
+                                  }
+                },
+    "hosting":  {
+                    "ignore":  [
+                                   "firebase.json",
+                                   "**/.*",
+                                   "**/node_modules/**"
+                               ],
+                    "public":  "build/web",
+                    "rewrites":  [
+                                     {
+                                         "destination":  "/index.html",
+                                         "source":  "**"
+                                     }
+                                 ]
+                }
+}
