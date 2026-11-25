@@ -397,6 +397,11 @@ class Classroom {
 
       await _db.collection('classes').doc(classId).update({
         'studentIds': FieldValue.arrayUnion([me.uid]),
+        'joinProof': {
+          'uid': me.uid,
+          'code': code,
+          'at': FieldValue.serverTimestamp(),
+        },
       });
 
       debugPrint('JOIN SUCCESS');
