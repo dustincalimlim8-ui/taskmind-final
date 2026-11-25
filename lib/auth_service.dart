@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+
 import 'app_data.dart';
 
 class UserRole {
@@ -70,10 +71,53 @@ class AuthService {
 
   /// Called once from main(): if Firebase still has a logged-in user
   /// (e.g. after refreshing the page), load their profile and data.
+  // Recover missing legacy student profiles safely.
+  static Future<void> _ensureUserProfile(User fbUser) async {
+    final ref = _profileRef(fbUser.uid);
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+
+      if (snapshot.exists) return;
+
+      final email = fbUser.email;
+
+      if (email == null || email.trim().isEmpty) {
+        throw StateError('Account email is missing.');
+      }
+
+      final displayName = fbUser.displayName?.trim();
+
+      final name = displayName != null && displayName.isNotEmpty
+          ? displayName
+          : email.split('@').first;
+
+      transaction.set(ref, {
+        'name': name,
+        'email': email,
+        'bio': '',
+        'role': UserRole.student,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+
+    debugPrint('User profile check completed.');
+  }
+
   static Future<void> restoreSession() async {
     try {
       final fbUser = await _auth.authStateChanges().first;
       if (fbUser == null) return;
+      await _ensureUserProfile(fbUser);
+      final profileCheck = await _profileRef(fbUser.uid).get();
+      final savedRole = profileCheck.data()?['role'];
+
+      if (!profileCheck.exists ||
+          (savedRole != UserRole.student && savedRole != UserRole.instructor)) {
+        await _auth.signOut();
+        throw StateError('Invalid account profile.');
+      }
+
       await _startSession(fbUser);
     } catch (e) {
       debugPrint('restoreSession failed: $e');
@@ -85,7 +129,8 @@ class AuthService {
     String? fallbackName,
     String? fallbackRole,
   }) async {
-    String name = fbUser.displayName ??
+    String name =
+        fbUser.displayName ??
         fallbackName ??
         (fbUser.email ?? 'User').split('@').first;
     String bio = '';
@@ -172,13 +217,17 @@ class AuthService {
       );
       final fbUser = cred.user!;
 
+      await _ensureUserProfile(fbUser);
+
       // Make sure they used the correct login tab.
-      String actualRole = UserRole.student;
-      try {
-        final snap = await _profileRef(fbUser.uid).get();
-        actualRole = (snap.data()?['role'] as String?) ?? UserRole.student;
-      } catch (e) {
-        debugPrint('Could not verify role: $e');
+      final snap = await _profileRef(fbUser.uid).get();
+      final actualRole = snap.data()?['role'];
+
+      if (!snap.exists ||
+          (actualRole != UserRole.student &&
+              actualRole != UserRole.instructor)) {
+        await _auth.signOut();
+        return 'Account profile is incomplete. Please contact support.';
       }
 
       if (actualRole != role) {
@@ -186,6 +235,15 @@ class AuthService {
         return 'This account is registered as an '
             '${UserRole.label(actualRole)}. Please use the '
             '${UserRole.label(actualRole)} tab to log in.';
+      }
+
+      final profileCheck = await _profileRef(fbUser.uid).get();
+      final savedRole = profileCheck.data()?['role'];
+
+      if (!profileCheck.exists ||
+          (savedRole != UserRole.student && savedRole != UserRole.instructor)) {
+        await _auth.signOut();
+        throw StateError('Invalid account profile.');
       }
 
       await _startSession(fbUser);
@@ -223,10 +281,10 @@ class AuthService {
     currentUser = updated; // update the UI instantly
 
     try {
-      await _profileRef(current.uid).set(
-        {'name': updated.name, 'bio': updated.bio},
-        SetOptions(merge: true),
-      );
+      await _profileRef(current.uid).set({
+        'name': updated.name,
+        'bio': updated.bio,
+      }, SetOptions(merge: true));
       await _auth.currentUser?.updateDisplayName(updated.name);
     } catch (e) {
       debugPrint('updateProfile failed: $e');
@@ -245,9 +303,7 @@ class AuthService {
     }
 
     await _profileRef(user.uid).update({
-      'profilePhoto': bytes == null
-          ? FieldValue.delete()
-          : Blob(bytes),
+      'profilePhoto': bytes == null ? FieldValue.delete() : Blob(bytes),
     });
 
     final latest = currentUser;

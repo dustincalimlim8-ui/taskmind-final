@@ -356,20 +356,62 @@ class Classroom {
 
   static Future<String?> joinClass(String raw) async {
     final code = raw.trim().toUpperCase();
-    if (me.isInstructor) return 'Instructor accounts cannot join a class.';
-    if (code.isEmpty) return 'Please enter a class code.';
+
+    if (me.isInstructor) {
+      return 'Instructor accounts cannot join a class.';
+    }
+
+    if (code.isEmpty) {
+      return 'Please enter a class code.';
+    }
+
+    String stage = 'initialization';
+
     try {
+      debugPrint('===== JOIN CLASS DIAGNOSTIC =====');
+      debugPrint('Current UID: ${me.uid}');
+      debugPrint('Current role: ${me.role}');
+
+      stage = 'profile lookup';
+
+      final profile = await _db.collection('users').doc(me.uid).get();
+
+      debugPrint('Profile exists: ${profile.exists}');
+      debugPrint('Database role: ${profile.data()?['role']}');
+
+      stage = 'class code lookup';
+
       final c = await _db.collection('class_codes').doc(code).get();
-      if (!c.exists) return 'No class found with that code.';
+
+      debugPrint('Class code exists: ${c.exists}');
+
+      if (!c.exists) {
+        return 'No class found with that code.';
+      }
+
       final classId = c.data()!['classId'] as String;
+
+      debugPrint('Target classroom ID: $classId');
+
+      stage = 'membership update';
+
       await _db.collection('classes').doc(classId).update({
         'studentIds': FieldValue.arrayUnion([me.uid]),
       });
+
+      debugPrint('JOIN SUCCESS');
       return null;
     } on FirebaseException catch (e) {
-      return 'Could not join: ${e.message ?? e.code}';
-    } catch (_) {
-      return 'Something went wrong. Please try again.';
+      debugPrint('JOIN FAILED AT: $stage');
+      debugPrint('ERROR CODE: ${e.code}');
+      debugPrint('ERROR MESSAGE: ${e.message}');
+
+      return 'Could not join ($stage): ${e.message ?? e.code}';
+    } catch (e) {
+      debugPrint('JOIN FAILED AT: $stage');
+      debugPrint('UNEXPECTED ERROR: $e');
+
+      return 'Something went wrong during $stage.';
     }
   }
 
