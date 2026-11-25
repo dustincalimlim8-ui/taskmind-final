@@ -422,15 +422,19 @@ class _ClassCard extends StatelessWidget {
                   Divider(color: AppColors.border),
                   Row(
                     children: [
-                      Text(
-                        'Open classroom',
-                        style: TextStyle(
-                          color: AppColors.brand,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                      Expanded(
+                        child: Text(
+                          'Open classroom',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.brand,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 6),
                       Icon(
                         Icons.arrow_forward_rounded,
                         size: 18,
