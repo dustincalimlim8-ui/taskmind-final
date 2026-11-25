@@ -1,0 +1,13 @@
+{
+  "projects": {},
+  "targets": {
+    "taskmind-64ac1": {
+      "hosting": {
+        "production": [
+          "ucutaskmind"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
