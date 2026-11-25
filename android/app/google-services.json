@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "77034538207",
+    "project_id": "taskmind-64ac1",
+    "storage_bucket": "taskmind-64ac1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:77034538207:android:149219d896b6f64358956a",
+        "android_client_info": {
+          "package_name": "com.example.taskmind"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4CP-3jlo4FNInxpLCtsz5CXHFk0WTpmE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

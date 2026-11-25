@@ -1,0 +1,640 @@
+import 'dart:convert' show utf8;
+import 'dart:io' show File, Platform;
+import 'dart:typed_data';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/material.dart';
+
+import 'app_colors.dart';
+import 'auth_service.dart';
+
+/// Files are stored inside Firestore (free, no Firebase Storage needed).
+/// A Firestore document can hold ~1 MB, so each file is limited to 800 KB.
+const int kMaxAttachmentBytes = 800 * 1024;
+
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+class AttachmentException implements Exception {
+  final String message;
+  AttachmentException(this.message);
+  @override
+  String toString() => message;
+}
+
+// ───────────────────────── Model ─────────────────────────
+
+/// Small description of a file. The file itself lives in the `files`
+/// collection (document id = [id]).
+class Attachment {
+  final String id;
+  final String name;
+  final int size;
+  final String contentType;
+
+  const Attachment({
+    required this.id,
+    required this.name,
+    required this.size,
+    required this.contentType,
+  });
+
+  bool get isImage => contentType.startsWith('image/');
+  bool get isPdf => contentType == 'application/pdf';
+  bool get isText => contentType.startsWith('text/');
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'size': size,
+    'contentType': contentType,
+  };
+
+  factory Attachment.fromMap(Map m) => Attachment(
+    id: m['id']?.toString() ?? '',
+    name: m['name']?.toString() ?? 'file',
+    size: (m['size'] as num?)?.toInt() ?? 0,
+    contentType: m['contentType']?.toString() ?? 'application/octet-stream',
+  );
+
+  static List<Attachment> listFrom(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map(Attachment.fromMap)
+        .where((a) => a.id.isNotEmpty)
+        .toList();
+  }
+}
+
+// ───────────────────────── Service ─────────────────────────
+
+class AttachmentService {
+  AttachmentService._();
+
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  static const Map<String, String> _types = {
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'gif': 'image/gif',
+    'webp': 'image/webp',
+    'bmp': 'image/bmp',
+    'pdf': 'application/pdf',
+    'doc': 'application/msword',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xls': 'application/vnd.ms-excel',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'ppt': 'application/vnd.ms-powerpoint',
+    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'txt': 'text/plain',
+    'csv': 'text/csv',
+    'zip': 'application/zip',
+    'mp4': 'video/mp4',
+    'mp3': 'audio/mpeg',
+  };
+
+  static String contentTypeFor(String name) {
+    final dot = name.lastIndexOf('.');
+    final ext = dot == -1 ? '' : name.substring(dot + 1).toLowerCase();
+    return _types[ext] ?? 'application/octet-stream';
+  }
+
+  /// Opens the file picker (any file type, multiple files).
+  static Future<List<PlatformFile>> pickFiles() async {
+    final res = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      withData: true,
+    );
+    return res?.files ?? const [];
+  }
+
+  /// Saves one picked file into Firestore (`files` collection).
+  static Future<Attachment> upload(
+    PlatformFile f, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final bytes = f.bytes;
+    if (bytes == null) {
+      throw AttachmentException('Could not read "${f.name}".');
+    }
+    if (bytes.length > kMaxAttachmentBytes) {
+      throw AttachmentException(
+        '"${f.name}" is too big (${formatBytes(bytes.length)}). '
+        'The limit is 800 KB per file. Compress it, or paste a link instead.',
+      );
+    }
+    final type = contentTypeFor(f.name);
+    onProgress?.call(0.3);
+    final ref = await _db
+        .collection('files')
+        .add({
+          'ownerId': AuthService.currentUser!.uid,
+          'name': f.name,
+          'size': bytes.length,
+          'contentType': type,
+          'data': Blob(bytes),
+          'createdAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(
+          const Duration(seconds: 40),
+          onTimeout: () => throw AttachmentException(
+            'Upload timed out. Check your internet connection and try again.',
+          ),
+        );
+    onProgress?.call(1);
+    return Attachment(
+      id: ref.id,
+      name: f.name,
+      size: bytes.length,
+      contentType: type,
+    );
+  }
+
+  /// Turns an upload error into a message that says what to fix.
+  static String describeError(Object e, String fileName) {
+    debugPrint('Upload error for $fileName: $e');
+    if (e is AttachmentException) return e.message;
+    if (e is FirebaseException) {
+      switch (e.code) {
+        case 'permission-denied':
+          return 'Firestore rules blocked the upload. Publish the latest firestore.rules in Firebase Console > Firestore Database > Rules.';
+        case 'unavailable':
+          return 'Cannot reach Firebase. Check your internet connection.';
+        case 'unauthenticated':
+          return 'You are not signed in. Please log out and log in again.';
+      }
+      return 'Upload failed (${e.code}): ${e.message ?? 'unknown error'}';
+    }
+    return 'Upload failed for "$fileName": $e';
+  }
+
+  static Future<Uint8List> fetchBytes(Attachment a) async {
+    final d = await _db.collection('files').doc(a.id).get();
+    final data = d.data()?['data'];
+    if (data is Blob) return data.bytes;
+    throw AttachmentException('This file is no longer available.');
+  }
+
+  static Future<void> deleteFile(Attachment a) async {
+    try {
+      await _db.collection('files').doc(a.id).delete();
+    } catch (_) {}
+  }
+
+  /// Opens a preview (images and text) with a Download button.
+  static Future<void> open(BuildContext context, Attachment a) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => _FileViewer(attachment: a),
+    );
+  }
+
+  /// Saves the file to the device / browser downloads.
+  static Future<void> download(
+    BuildContext context,
+    Attachment a,
+    Uint8List bytes,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save file',
+        fileName: a.name,
+        bytes: bytes,
+      );
+      if (path == null) return; // user cancelled
+      if (!kIsWeb &&
+          (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+        await File(path).writeAsBytes(bytes);
+      }
+      messenger.showSnackBar(SnackBar(content: Text('Saved ${a.name}.')));
+    } catch (e) {
+      debugPrint('Download error: $e');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not download this file.')),
+      );
+    }
+  }
+
+  /// One-tap download: loads the file, then saves it.
+  static Future<void> downloadAttachment(
+    BuildContext context,
+    Attachment a,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await fetchBytes(a);
+      if (!context.mounted) return;
+      await download(context, a, bytes);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is AttachmentException ? e.message : 'Could not load this file.',
+          ),
+        ),
+      );
+    }
+  }
+}
+
+// ───────────────────────── Viewer ─────────────────────────
+
+class _FileViewer extends StatefulWidget {
+  final Attachment attachment;
+  const _FileViewer({required this.attachment});
+
+  @override
+  State<_FileViewer> createState() => _FileViewerState();
+}
+
+class _FileViewerState extends State<_FileViewer> {
+  late final Future<Uint8List> _bytes = AttachmentService.fetchBytes(
+    widget.attachment,
+  );
+  Uint8List? _loaded;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytes.then((b) {
+      if (mounted) setState(() => _loaded = b);
+    }, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.attachment;
+    return AlertDialog(
+      title: Text(
+        a.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 16),
+      ),
+      content: SizedBox(
+        width: 560,
+        height: 400,
+        child: FutureBuilder<Uint8List>(
+          future: _bytes,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              final e = snap.error;
+              return Center(
+                child: Text(
+                  e is AttachmentException
+                      ? e.message
+                      : 'Could not load this file.',
+                  textAlign: TextAlign.center,
+                ),
+              );
+            }
+            if (!snap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final b = snap.data!;
+            if (a.isImage) {
+              return InteractiveViewer(
+                child: Center(
+                  child: Image.memory(
+                    b,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) =>
+                        const Text('Cannot preview this image.'),
+                  ),
+                ),
+              );
+            }
+            if (a.isText) {
+              return SingleChildScrollView(
+                child: SelectableText(utf8.decode(b, allowMalformed: true)),
+              );
+            }
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_iconFor(a), size: 56, color: AppColors.textMuted),
+                  const SizedBox(height: 12),
+                  Text(
+                    '${a.name}\n${formatBytes(a.size)}',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'No preview for this file type.\nTap Download to save and open it.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        FilledButton.icon(
+          onPressed: _loaded == null
+              ? null
+              : () => AttachmentService.download(context, a, _loaded!),
+          icon: const Icon(Icons.download, size: 18),
+          label: const Text('Download'),
+        ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────── Widgets ─────────────────────────
+
+IconData _iconFor(Attachment a) {
+  if (a.isImage) return Icons.image_outlined;
+  if (a.isPdf) return Icons.picture_as_pdf_outlined;
+  if (a.isText) return Icons.description_outlined;
+  if (a.contentType.startsWith('video/')) return Icons.videocam_outlined;
+  if (a.contentType.startsWith('audio/')) return Icons.audiotrack_outlined;
+  return Icons.insert_drive_file_outlined;
+}
+
+/// One file row. Tap = preview / download. [onRemove] shows an X button.
+class AttachmentTile extends StatelessWidget {
+  final Attachment attachment;
+  final VoidCallback? onRemove;
+  const AttachmentTile({super.key, required this.attachment, this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = attachment;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => AttachmentService.open(context, a),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: Icon(
+                    _iconFor(a),
+                    size: 24,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      a.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: AppColors.text),
+                    ),
+                    Text(
+                      formatBytes(a.size),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textFaint,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onRemove != null)
+                IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  color: AppColors.textFaint,
+                  tooltip: 'Remove',
+                  onPressed: onRemove,
+                )
+              else
+                IconButton(
+                  icon: const Icon(Icons.download, size: 20),
+                  color: AppColors.textMuted,
+                  tooltip: 'Download',
+                  onPressed: () =>
+                      AttachmentService.downloadAttachment(context, a),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Read-only list of files (what the other person sees).
+class AttachmentList extends StatelessWidget {
+  final List<Attachment> attachments;
+  const AttachmentList({super.key, required this.attachments});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final a in attachments) AttachmentTile(attachment: a)],
+    );
+  }
+}
+
+class _Pending {
+  final String name;
+  double progress = 0;
+  _Pending(this.name);
+}
+
+/// "Add file" button + the list of attached files. Files are saved as soon as
+/// they are picked. [onChanged] gives the current list; [onUploadingChanged]
+/// tells the parent to disable its Save/Submit button while saving.
+class AttachmentPicker extends StatefulWidget {
+  final List<Attachment> initial;
+  final ValueChanged<List<Attachment>> onChanged;
+  final ValueChanged<bool>? onUploadingChanged;
+  final bool submissionOnly;
+  const AttachmentPicker({
+    super.key,
+    this.initial = const [],
+    required this.onChanged,
+    this.onUploadingChanged,
+    this.submissionOnly = false,
+  });
+
+  @override
+  State<AttachmentPicker> createState() => _AttachmentPickerState();
+}
+
+class _AttachmentPickerState extends State<AttachmentPicker> {
+  late final List<Attachment> _items = [...widget.initial];
+  final List<_Pending> _pending = [];
+  final Set<String> _sessionIds = {};
+  String? _err;
+
+  bool _validSubmissionFile(PlatformFile file) {
+    final bytes = file.bytes;
+    if (bytes == null ||
+        bytes.isEmpty ||
+        bytes.length > kMaxAttachmentBytes) {
+      return false;
+    }
+
+    final type = AttachmentService.contentTypeFor(file.name);
+
+    switch (type) {
+      case 'image/jpeg':
+        return bytes.length >= 3 &&
+            bytes[0] == 255 &&
+            bytes[1] == 216 &&
+            bytes[2] == 255;
+
+      case 'image/png':
+        const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (bytes.length < signature.length) return false;
+        for (var i = 0; i < signature.length; i++) {
+          if (bytes[i] != signature[i]) return false;
+        }
+        return true;
+
+      case 'application/pdf':
+        return bytes.length >= 5 &&
+            String.fromCharCodes(bytes.take(5)) == '%PDF-';
+
+      default:
+        return false;
+    }
+  }
+
+  Future<void> _add() async {
+    List<PlatformFile> files;
+    try {
+      files = await AttachmentService.pickFiles();
+    } catch (_) {
+      if (mounted) setState(() => _err = 'Could not open the file picker.');
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+
+    setState(() => _err = null);
+    widget.onUploadingChanged?.call(true);
+
+    if (widget.submissionOnly &&
+        files.any((file) => !_validSubmissionFile(file))) {
+      setState(() => _err =
+          'Please submit a valid link or file. '
+          'Accepted: JPG, PNG or PDF, up to 800 KB each.');
+      widget.onUploadingChanged?.call(false);
+      return;
+    }
+
+    for (final f in files) {
+      final p = _Pending(f.name);
+      setState(() => _pending.add(p));
+      try {
+        final a = await AttachmentService.upload(
+          f,
+          onProgress: (v) {
+            if (mounted) setState(() => p.progress = v);
+          },
+        );
+        if (!mounted) return;
+        _items.add(a);
+        _sessionIds.add(a.id);
+        widget.onChanged(List.of(_items));
+      } catch (e) {
+        if (mounted) {
+          setState(() => _err = AttachmentService.describeError(e, f.name));
+        }
+      }
+      if (!mounted) return;
+      setState(() => _pending.remove(p));
+    }
+    if (mounted) widget.onUploadingChanged?.call(false);
+  }
+
+  void _remove(Attachment a) {
+    setState(() => _items.remove(a));
+    widget.onChanged(List.of(_items));
+    // Only delete files added in this session, never ones already saved.
+    if (_sessionIds.remove(a.id)) AttachmentService.deleteFile(a);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _pending.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.attach_file, size: 18, color: AppColors.textFaint),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                widget.submissionOnly
+                    ? 'Attachments (JPG, PNG or PDF - max 800 KB each)'
+                    : 'Attachments (any file - max 800 KB each)',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: busy ? null : _add,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add file'),
+            ),
+          ],
+        ),
+        for (final a in _items)
+          AttachmentTile(attachment: a, onRemove: () => _remove(a)),
+        for (final p in _pending)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Saving ${p.name}...',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                ),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: p.progress == 0 ? null : p.progress,
+                ),
+              ],
+            ),
+          ),
+        if (_err != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _err!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ),
+      ],
+    );
+  }
+}
