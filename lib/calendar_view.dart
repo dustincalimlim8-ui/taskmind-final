@@ -78,8 +78,9 @@ class _CalendarViewState extends State<CalendarView> {
     return StreamBuilder<List<ClassRoom>>(
       stream: _classes,
       builder: (context, cs) {
-        if (!cs.hasData)
+        if (!cs.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final classes = {for (final c in cs.data!) c.id: c};
         return StreamBuilder<List<ClassWork>>(
           stream: _works(classes.keys.toList()),

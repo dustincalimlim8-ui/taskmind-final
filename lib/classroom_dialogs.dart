@@ -543,6 +543,7 @@ class _CreateWorkState extends State<_CreateWork> {
               ),
             const SizedBox(height: 10),
             AttachmentPicker(
+              classId: widget.classId,
               initial: _files,
               onChanged: (l) => _files = l,
               onUploadingChanged: (v) => setState(() => _uploading = v),

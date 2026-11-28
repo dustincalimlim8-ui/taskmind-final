@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 import 'app_data.dart';
 
@@ -9,8 +10,18 @@ class AssignmentDetailScreen extends StatelessWidget {
 
   String _formatDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
   }
@@ -28,15 +39,15 @@ class AssignmentDetailScreen extends StatelessWidget {
       if (result == null) return; // user cancelled
       for (final f in result.files) {
         AppData.addAttachment(
-            assignmentId, AppAttachment(name: f.name, size: f.size));
+          assignmentId,
+          AppAttachment(name: f.name, size: f.size),
+        );
       }
       messenger.showSnackBar(
         SnackBar(content: Text('${result.files.length} file(s) added')),
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Could not add file: $e')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Could not add file: $e')));
     }
   }
 
@@ -44,11 +55,13 @@ class AssignmentDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: AppData.version,
-      builder: (context, _, __) {
-        final assignment =
-            AppData.assignments.firstWhere((a) => a.id == assignmentId);
+      builder: (context, _, _) {
+        final assignment = AppData.assignments.firstWhere(
+          (a) => a.id == assignmentId,
+        );
         final cls = AppData.classById(assignment.classId);
-        final isOverdue = assignment.status != AssignmentStatus.completed &&
+        final isOverdue =
+            assignment.status != AssignmentStatus.completed &&
             assignment.dueDate.isBefore(DateTime.now());
 
         return Scaffold(
@@ -60,7 +73,10 @@ class AssignmentDetailScreen extends StatelessWidget {
             title: Text(
               assignment.title,
               style: TextStyle(
-                  fontSize: 15, color: AppColors.text, fontWeight: FontWeight.bold),
+                fontSize: 15,
+                color: AppColors.text,
+                fontWeight: FontWeight.bold,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -74,11 +90,19 @@ class AssignmentDetailScreen extends StatelessWidget {
                     Container(
                       width: 10,
                       height: 10,
-                      decoration: BoxDecoration(color: cls.color, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: cls.color,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    Text(cls.title,
-                        style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                    Text(
+                      cls.title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -87,43 +111,70 @@ class AssignmentDetailScreen extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: assignment.status.color.withOpacity(0.12),
+                        color: assignment.status.color.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         assignment.status.label,
                         style: TextStyle(
-                            color: assignment.status.color,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold),
+                          color: assignment.status.color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     if (isOverdue)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.redBg,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text('Overdue',
-                            style: TextStyle(
-                                color: Color(0xFFDC2626),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold)),
+                        child: const Text(
+                          'Overdue',
+                          style: TextStyle(
+                            color: Color(0xFFDC2626),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text('Due ${_formatDate(assignment.dueDate)}',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                Text(
+                  'Due ${_formatDate(assignment.dueDate)}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
                 const SizedBox(height: 20),
-                Text('Description',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.text)),
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.text,
+                  ),
+                ),
                 const SizedBox(height: 6),
-                Text(assignment.description,
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.5)),
+                Text(
+                  assignment.description,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    height: 1.5,
+                  ),
+                ),
                 const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -137,16 +188,22 @@ class AssignmentDetailScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.attach_file,
-                              size: 18, color: AppColors.textFaint),
+                          Icon(
+                            Icons.attach_file,
+                            size: 18,
+                            color: AppColors.textFaint,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                                assignment.attachments.isEmpty
-                                    ? 'No attachments yet'
-                                    : '${assignment.attachments.length} attachment(s)',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.textFaint)),
+                              assignment.attachments.isEmpty
+                                  ? 'No attachments yet'
+                                  : '${assignment.attachments.length} attachment(s)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textFaint,
+                              ),
+                            ),
                           ),
                           TextButton(
                             onPressed: () => _pickFiles(context),
@@ -159,24 +216,37 @@ class AssignmentDetailScreen extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 6),
                           child: Row(
                             children: [
-                              Icon(Icons.insert_drive_file_outlined,
-                                  size: 18, color: AppColors.textMuted),
+                              Icon(
+                                Icons.insert_drive_file_outlined,
+                                size: 18,
+                                color: AppColors.textMuted,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(att.name,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 13, color: AppColors.text)),
-                              ),
-                              Text(_formatSize(att.size),
+                                child: Text(
+                                  att.name,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                      fontSize: 11, color: AppColors.textFaint)),
+                                    fontSize: 13,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                _formatSize(att.size),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textFaint,
+                                ),
+                              ),
                               IconButton(
                                 icon: const Icon(Icons.close, size: 16),
                                 color: AppColors.textFaint,
                                 tooltip: 'Remove',
                                 onPressed: () => AppData.removeAttachment(
-                                    assignment.id, att),
+                                  assignment.id,
+                                  att,
+                                ),
                               ),
                             ],
                           ),
@@ -191,9 +261,13 @@ class AssignmentDetailScreen extends StatelessWidget {
                       ? OutlinedButton(
                           onPressed: () {
                             AppData.setAssignmentStatus(
-                                assignment.id, AssignmentStatus.pending);
+                              assignment.id,
+                              AssignmentStatus.pending,
+                            );
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Submission undone')),
+                              const SnackBar(
+                                content: Text('Submission undone'),
+                              ),
                             );
                           },
                           style: OutlinedButton.styleFrom(
@@ -204,9 +278,13 @@ class AssignmentDetailScreen extends StatelessWidget {
                       : ElevatedButton(
                           onPressed: () {
                             AppData.setAssignmentStatus(
-                                assignment.id, AssignmentStatus.completed);
+                              assignment.id,
+                              AssignmentStatus.completed,
+                            );
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Marked as submitted')),
+                              const SnackBar(
+                                content: Text('Marked as submitted'),
+                              ),
                             );
                           },
                           style: ElevatedButton.styleFrom(
@@ -224,7 +302,9 @@ class AssignmentDetailScreen extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () {
                         AppData.setAssignmentStatus(
-                            assignment.id, AssignmentStatus.inProgress);
+                          assignment.id,
+                          AssignmentStatus.inProgress,
+                        );
                       },
                       child: const Text('Mark as In Progress'),
                     ),

@@ -378,7 +378,7 @@ class _ClassCard extends StatelessWidget {
                     ),
                     CircleAvatar(
                       radius: 24,
-                      backgroundColor: Colors.white.withOpacity(0.92),
+                      backgroundColor: Colors.white.withValues(alpha: 0.92),
                       child: Text(
                         initialsOf(cls.instructorName),
                         style: TextStyle(

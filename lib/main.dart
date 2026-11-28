@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import 'app_shell.dart';
 import 'auth_screen.dart';
 import 'auth_service.dart';
@@ -10,9 +11,7 @@ import 'theme_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   // Restores the logged-in user after a refresh / app restart.
   await AuthService.restoreSession();
   runApp(const TaskMindApp());
@@ -37,14 +36,10 @@ ThemeData _buildTheme(bool dark) {
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
 
-    cardColor: dark
-        ? const Color(0xFF294B49)
-        : const Color(0xFFF5FBF7),
+    cardColor: dark ? const Color(0xFF294B49) : const Color(0xFFF5FBF7),
 
     cardTheme: CardThemeData(
-      color: dark
-          ? const Color(0xFF294B49)
-          : const Color(0xFFF5FBF7),
+      color: dark ? const Color(0xFF294B49) : const Color(0xFFF5FBF7),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -55,19 +50,12 @@ ThemeData _buildTheme(bool dark) {
 
     dividerColor: border,
 
-    dividerTheme: DividerThemeData(
-      color: border,
-      thickness: 1,
-    ),
+    dividerTheme: DividerThemeData(color: border, thickness: 1),
 
     dialogTheme: DialogThemeData(
-      backgroundColor: dark
-          ? const Color(0xFF294B49)
-          : const Color(0xFFF5FBF7),
+      backgroundColor: dark ? const Color(0xFF294B49) : const Color(0xFFF5FBF7),
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: surface,
@@ -109,13 +97,15 @@ ThemeData _buildTheme(bool dark) {
         borderSide: BorderSide(color: brand, width: 2),
       ),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-      TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
-      TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+      },
+    ),
   );
 }
 

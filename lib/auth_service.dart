@@ -1,3 +1,9 @@
+import 'package:http/http.dart' as http;
+
+import 'dart:convert';
+
+import 'drive_bridge.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -48,7 +54,7 @@ class AppUser {
       name: name ?? this.name,
       email: email,
       bio: bio ?? this.bio,
-      photoBytes: this.photoBytes,
+      photoBytes: photoBytes,
       role: role,
     );
   }
@@ -102,6 +108,23 @@ class AuthService {
     });
 
     debugPrint('User profile check completed.');
+  }
+
+  static Future<void> _syncDirectory(String uid) async {
+    if (_auth.currentUser?.uid != uid) return;
+
+    try {
+      final profile = await _profileRef(uid).get();
+      final name = profile.data()?['name'];
+
+      if (name is! String || name.trim().isEmpty || name.length > 150) {
+        return;
+      }
+
+      await _db.collection('user_directory').doc(uid).set({'name': name});
+    } catch (e) {
+      debugPrint('Directory synchronization failed: $e');
+    }
   }
 
   static Future<void> restoreSession() async {
@@ -160,6 +183,7 @@ class AuthService {
       role: role,
       photoBytes: photoBytes,
     );
+    await _syncDirectory(fbUser.uid);
     AppData.start(fbUser.uid);
   }
 
@@ -258,16 +282,40 @@ class AuthService {
   /// Sends a password reset email. Returns an error message, or null on success.
   static Future<String?> sendPasswordReset(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email.trim());
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return _messageFor(e);
-    } catch (e) {
-      return 'Something went wrong. Please try again.';
+      final response = await http
+          .post(
+            Uri.parse(
+              'https://taskmind-mail-backend.onrender.com/api/password-reset',
+            ),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'email': email.trim()}),
+          )
+          .timeout(const Duration(seconds: 120));
+
+      if (response.statusCode == 200) {
+        return null;
+      }
+
+      if (response.statusCode == 429) {
+        return 'Too many requests. Please try again later.';
+      }
+
+      if (response.statusCode == 400) {
+        return 'Please enter a valid email address.';
+      }
+
+      return 'Password reset service is temporarily unavailable. Please try again.';
+    } catch (_) {
+      return 'Unable to connect to the password reset service. Please try again later.';
     }
   }
 
   static Future<void> logout() async {
+    try {
+      DriveBridge.disconnect();
+    } catch (e) {
+      debugPrint('Unable to clear Drive session: $e');
+    }
     AppData.stop();
     currentUser = null;
     await _auth.signOut();
@@ -275,19 +323,46 @@ class AuthService {
 
   static Future<void> updateProfile({String? name, String? bio}) async {
     final current = currentUser;
-    if (current == null) return;
 
-    final updated = current.copyWith(name: name, bio: bio);
-    currentUser = updated; // update the UI instantly
+    if (current == null || _auth.currentUser?.uid != current.uid) {
+      throw StateError('Please sign in again.');
+    }
+
+    final cleanName = (name ?? current.name).trim();
+
+    if (cleanName.isEmpty || cleanName.length > 150) {
+      throw ArgumentError('Invalid full name.');
+    }
+
+    final updated = current.copyWith(name: cleanName, bio: bio?.trim());
+
+    final batch = _db.batch();
+
+    batch.update(_profileRef(current.uid), {
+      'name': updated.name,
+      'bio': updated.bio,
+    });
+
+    batch.set(_db.collection('user_directory').doc(current.uid), {
+      'name': updated.name,
+    });
+
+    await batch.commit();
+
+    final latest = currentUser;
+
+    if (latest == null ||
+        latest.uid != current.uid ||
+        _auth.currentUser?.uid != current.uid) {
+      return;
+    }
+
+    currentUser = latest.copyWith(name: updated.name, bio: updated.bio);
 
     try {
-      await _profileRef(current.uid).set({
-        'name': updated.name,
-        'bio': updated.bio,
-      }, SetOptions(merge: true));
       await _auth.currentUser?.updateDisplayName(updated.name);
     } catch (e) {
-      debugPrint('updateProfile failed: $e');
+      debugPrint('Auth display name synchronization failed: $e');
     }
   }
 

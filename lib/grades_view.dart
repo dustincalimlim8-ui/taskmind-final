@@ -88,8 +88,9 @@ class _StudentGradesState extends State<_StudentGrades> {
             text: 'Could not load your classrooms.',
           );
         }
-        if (!cs.hasData)
+        if (!cs.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final classes = cs.data!;
         return StreamBuilder<List<ClassWork>>(
           stream: _works(classes.map((c) => c.id).toList()),
@@ -546,7 +547,7 @@ class _GradebookState extends State<_Gradebook> {
 
     if (_namesFuture == null || key != _namesKey) {
       _namesKey = key;
-      _namesFuture = Classroom.names(ids) as Future<Map<String, String>>;
+      _namesFuture = Classroom.names(ids);
     }
 
     return _namesFuture!;

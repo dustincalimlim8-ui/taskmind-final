@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
 
+import 'app_colors.dart';
 
 bool matchesQuery(String query, List<String> fields) {
   final terms = query
@@ -13,7 +13,6 @@ bool matchesQuery(String query, List<String> fields) {
   final haystack = fields.join(' ').toLowerCase();
   return terms.every((t) => haystack.contains(t));
 }
-
 
 class AppSearchField extends StatelessWidget {
   final TextEditingController controller;
@@ -55,9 +54,15 @@ class AppSearchField extends StatelessWidget {
             decoration: InputDecoration(
               hintText: hintText,
               hintStyle: const TextStyle(fontSize: 12, color: Colors.grey),
-              prefixIcon: const Icon(Icons.search, size: 16, color: Colors.grey),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 36, minHeight: 36),
+              prefixIcon: const Icon(
+                Icons.search,
+                size: 16,
+                color: Colors.grey,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
               suffixIcon: value.text.isEmpty
                   ? null
                   : IconButton(
@@ -71,8 +76,10 @@ class AppSearchField extends StatelessWidget {
                         onChanged('');
                       },
                     ),
-              suffixIconConstraints:
-                  const BoxConstraints(minWidth: 36, minHeight: 36),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
               filled: true,
               fillColor: fillColor ?? AppColors.surface,
               contentPadding: const EdgeInsets.symmetric(vertical: 0),
@@ -95,7 +102,6 @@ class AppSearchField extends StatelessWidget {
     );
   }
 }
-
 
 class SearchEmptyState extends StatelessWidget {
   final String query;

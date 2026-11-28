@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'classroom_shell.dart';
 
 /// Kept so main.dart and auth_screen.dart keep working unchanged.

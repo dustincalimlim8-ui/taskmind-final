@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 import 'assignment_page.dart';
 import 'auth_service.dart';
@@ -40,9 +41,11 @@ class _NotificationBellState extends State<NotificationBell> {
 
   void _open(String classId, String? workId) {
     if (workId != null) {
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => AssignmentPage(classId: classId, workId: workId),
-      ));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AssignmentPage(classId: classId, workId: workId),
+        ),
+      );
     } else {
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => ClassPage(classId: classId)));
@@ -51,7 +54,10 @@ class _NotificationBellState extends State<NotificationBell> {
 
   /// Automatic reminders: due today / due tomorrow / missing.
   List<_Note> _reminders(
-      List<ClassWork> works, List<Submission> subs, DateTime now) {
+    List<ClassWork> works,
+    List<Submission> subs,
+    DateTime now,
+  ) {
     final done = {for (final s in subs) s.workId};
     final today = Ph.now();
     final todayUtc = DateTime.utc(today.year, today.month, today.day);
@@ -61,18 +67,34 @@ class _NotificationBellState extends State<NotificationBell> {
       if (due == null || done.contains(w.id)) continue;
       if (now.isAfter(due)) {
         if (now.difference(due) < const Duration(days: 7)) {
-          out.add(_Note(Icons.error_outline, AppColors.coral,
-              'Missing: ${w.title}', 'Was due ${Ph.dateTime(due)}',
-              () => _open(w.classId, w.id)));
+          out.add(
+            _Note(
+              Icons.error_outline,
+              AppColors.coral,
+              'Missing: ${w.title}',
+              'Was due ${Ph.dateTime(due)}',
+              () => _open(w.classId, w.id),
+            ),
+          );
         }
         continue;
       }
       final p = Ph.toPh(due);
-      final d = DateTime.utc(p.year, p.month, p.day).difference(todayUtc).inDays;
+      final d = DateTime.utc(
+        p.year,
+        p.month,
+        p.day,
+      ).difference(todayUtc).inDays;
       if (d == 0 || d == 1) {
-        out.add(_Note(Icons.alarm, AppColors.amber,
+        out.add(
+          _Note(
+            Icons.alarm,
+            AppColors.amber,
             '${w.title} is due ${d == 0 ? 'today' : 'tomorrow'}',
-            Ph.dateTime(due), () => _open(w.classId, w.id)));
+            Ph.dateTime(due),
+            () => _open(w.classId, w.id),
+          ),
+        );
       }
     }
     return out;
@@ -83,13 +105,15 @@ class _NotificationBellState extends State<NotificationBell> {
     final count = unread + reminders.length;
     final stored = notes
         .take(15)
-        .map((n) => _Note(
-              Icons.notifications_active_outlined,
-              AppColors.brand,
-              n.text,
-              '${n.fromName}${n.createdAt != null ? '  •  ${Ph.dateTime(n.createdAt!)}' : ''}',
-              () => _open(n.classId, n.workId),
-            ))
+        .map(
+          (n) => _Note(
+            Icons.notifications_active_outlined,
+            AppColors.brand,
+            n.text,
+            '${n.fromName}${n.createdAt != null ? '  •  ${Ph.dateTime(n.createdAt!)}' : ''}',
+            () => _open(n.classId, n.workId),
+          ),
+        )
         .toList();
     final all = [...reminders, ...stored];
 
@@ -111,34 +135,48 @@ class _NotificationBellState extends State<NotificationBell> {
           return [
             PopupMenuItem<VoidCallback>(
               enabled: false,
-              child: Text('You are all caught up 🎉',
-                  style: TextStyle(color: AppColors.textMuted)),
+              child: Text(
+                'You are all caught up 🎉',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
             ),
           ];
         }
         return all
-            .map((n) => PopupMenuItem<VoidCallback>(
-                  value: n.onTap,
-                  child: Row(children: [
+            .map(
+              (n) => PopupMenuItem<VoidCallback>(
+                value: n.onTap,
+                child: Row(
+                  children: [
                     Icon(n.icon, color: n.color, size: 22),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(n.text,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
-                          Text(n.sub,
-                              style: TextStyle(
-                                  fontSize: 11, color: AppColors.textMuted)),
+                          Text(
+                            n.text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            n.sub,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ]),
-                ))
+                  ],
+                ),
+              ),
+            )
             .toList();
       },
     );

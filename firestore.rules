@@ -1,0 +1,773 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================
+    // AUTHENTICATION HELPERS
+    // ==========================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function classOf(cid) {
+      return get(
+        /databases/$(database)/documents/classes/$(cid)
+      ).data;
+    }
+
+    function isTeacherOf(cid) {
+      return signedIn()
+        && classOf(cid).instructorId == request.auth.uid;
+    }
+
+    function isMemberOf(cid) {
+      return signedIn() && (
+        classOf(cid).instructorId == request.auth.uid
+        || request.auth.uid in classOf(cid).studentIds
+      );
+    }
+
+    function isInstructor() {
+      return signedIn()
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.get('role', 'student') == 'instructor';
+    }
+
+    function isStudent() {
+      return signedIn()
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.get('role', 'student') == 'student';
+    }
+
+    function workOf(wid) {
+      return get(
+        /databases/$(database)/documents/assignments/$(wid)
+      ).data;
+    }
+
+    function workOpen(wid) {
+      return workOf(wid).get('dueDate', null) == null
+        || !workOf(wid).get('lockAfterDue', false)
+        || request.time < workOf(wid).dueDate;
+    }
+
+    function validGrade(wid) {
+      let grade = request.resource.data.get('grade', null);
+
+      return grade == null || (
+        grade is number
+        && grade >= 0
+        && grade <= workOf(wid).get('points', 100)
+      );
+    }
+
+
+    // ==========================================
+    // SECURE CLASSROOM JOINING
+    // ==========================================
+
+    function validJoinProof(cid) {
+      let proof = request.resource.data.get('joinProof', {});
+
+      return proof is map
+
+        && proof.keys().hasAll([
+          'uid',
+          'code',
+          'at'
+        ])
+
+        && proof.keys().hasOnly([
+          'uid',
+          'code',
+          'at'
+        ])
+
+        && proof.uid == request.auth.uid
+
+        && proof.code is string
+
+        && proof.code == resource.data.joinCode
+
+        && proof.at == request.time
+
+        && get(
+          /databases/$(database)/documents/class_codes/$(proof.code)
+        ).data.classId == cid
+
+        && get(
+          /databases/$(database)/documents/class_codes/$(proof.code)
+        ).data.instructorId == resource.data.instructorId;
+    }
+
+
+    // ==========================================
+    // FILE PRIVACY HELPERS
+    // ==========================================
+
+    function canReadFile() {
+      let file = resource.data;
+
+      return signedIn() && (
+
+        // File owner can access their own file.
+        file.ownerId == request.auth.uid
+
+        // Classroom-specific access.
+        || (
+          file.get('classId', '') is string
+
+          && file.get('classId', '') != ''
+
+          && file.get('submissionOnly', null) is bool
+
+          && (
+
+            // Assigned instructor can access files.
+            isTeacherOf(file.classId)
+
+            // Enrolled students can only access
+            // instructor learning materials.
+            || (
+              file.submissionOnly == false
+
+              && file.ownerId
+                == classOf(file.classId).instructorId
+
+              && isMemberOf(file.classId)
+            )
+          )
+        )
+      );
+    }
+
+    function validFileContext() {
+      let file = request.resource.data;
+
+      return file.classId is string
+
+        && file.classId != ''
+
+        && file.submissionOnly is bool
+
+        && (
+
+          // Student submissions.
+          (
+            file.submissionOnly == true
+
+            && isStudent()
+
+            && request.auth.uid in
+              classOf(file.classId).studentIds
+          )
+
+          // Instructor learning materials.
+          || (
+            file.submissionOnly == false
+
+            && isInstructor()
+
+            && isTeacherOf(file.classId)
+          )
+        );
+    }
+
+
+    // ==========================================
+    // BASIC USER DIRECTORY
+    // Names only - no private profile information
+    // ==========================================
+
+    match /user_directory/{uid} {
+
+      // Authenticated users can retrieve names
+      // using individual user IDs.
+      allow get: if signedIn();
+
+      // Prevent listing the entire directory.
+      allow list: if false;
+
+      // Users can create and update their own
+      // directory entry only.
+      allow create, update: if signedIn()
+
+        && request.auth.uid == uid
+
+        && request.resource.data.keys()
+          .hasAll(['name'])
+
+        && request.resource.data.keys()
+          .hasOnly(['name'])
+
+        && request.resource.data.name is string
+
+        && request.resource.data.name.size() > 0
+
+        && request.resource.data.name.size() <= 150
+
+        // Directory name must match the profile.
+        && request.resource.data.name ==
+          getAfter(
+            /databases/$(database)/documents/users/$(uid)
+          ).data.name;
+
+      allow delete: if false;
+    }
+
+
+    // ==========================================
+    // PRIVATE USER ACCOUNTS AND PROFILES
+    // UPDATED: OWNER-ONLY PROFILE ACCESS
+    // ==========================================
+
+    match /users/{uid} {
+
+      // Only the account owner can read
+      // their private profile.
+      allow get: if signedIn()
+        && request.auth.uid == uid;
+
+      // Prevent listing all private profiles.
+      allow list: if false;
+
+      // New account registration remains available.
+      allow create: if signedIn()
+
+        && request.auth.uid == uid
+
+        && request.resource.data.role in [
+          'student',
+          'instructor'
+        ]
+
+        && request.resource.data.email
+          == request.auth.token.email;
+
+      // Users may edit only permitted
+      // personal profile fields.
+      allow update: if signedIn()
+
+        && request.auth.uid == uid
+
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'bio',
+            'profilePhoto'
+          ])
+
+        // Prevent unauthorized role changes.
+        && request.resource.data.get('role', 'student')
+          == resource.data.get('role', 'student')
+
+        && (
+          !('profilePhoto' in request.resource.data)
+
+          || (
+            request.resource.data.profilePhoto is bytes
+
+            && request.resource.data.profilePhoto.size()
+              <= 819200
+          )
+        );
+
+      allow delete: if false;
+
+      // Personal tasks, settings, and other
+      // account-specific subcollections.
+      match /{collection}/{doc}/{sub=**} {
+
+        allow read, write: if signedIn()
+          && request.auth.uid == uid;
+      }
+    }
+
+
+    // ==========================================
+    // CLASSROOM MANAGEMENT
+    // ==========================================
+
+    match /classes/{cid} {
+
+      allow get, list: if signedIn() && (
+
+        resource.data.instructorId == request.auth.uid
+
+        || request.auth.uid in resource.data.studentIds
+      );
+
+      allow create: if signedIn()
+
+        && isInstructor()
+
+        && request.resource.data.instructorId
+          == request.auth.uid
+
+        && request.resource.data.studentIds is list
+
+        && request.resource.data.studentIds.size() == 0;
+
+
+      allow update: if signedIn() && (
+
+        // Instructor manages own classroom.
+        (
+          resource.data.instructorId == request.auth.uid
+
+          && request.resource.data.instructorId
+            == resource.data.instructorId
+
+          && request.resource.data.joinCode
+            == resource.data.joinCode
+        )
+
+
+        // Secure student classroom joining.
+        || (
+          isStudent()
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'studentIds',
+              'joinProof'
+            ])
+
+          && resource.data.studentIds is list
+
+          && request.resource.data.studentIds is list
+
+          && validJoinProof(cid)
+
+          && (
+
+            (
+              !(request.auth.uid in resource.data.studentIds)
+
+              && request.resource.data.studentIds
+                == resource.data.studentIds.concat([
+                  request.auth.uid
+                ])
+            )
+
+            || (
+              request.auth.uid in resource.data.studentIds
+
+              && request.resource.data.studentIds
+                == resource.data.studentIds
+            )
+          )
+        )
+
+
+        // Student leaves own classroom.
+        || (
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'studentIds'
+            ])
+
+          && resource.data.studentIds is list
+
+          && request.resource.data.studentIds is list
+
+          && request.auth.uid in resource.data.studentIds
+
+          && !(request.auth.uid
+            in request.resource.data.studentIds)
+
+          && request.resource.data.studentIds
+            == resource.data.studentIds.removeAll([
+              request.auth.uid
+            ])
+        )
+      );
+
+      allow delete: if signedIn()
+        && resource.data.instructorId == request.auth.uid;
+    }
+
+
+    // ==========================================
+    // CLASS JOIN CODES
+    // ==========================================
+
+    match /class_codes/{code} {
+
+      allow get: if signedIn();
+
+      allow list: if false;
+
+      allow create: if signedIn()
+
+        && isInstructor()
+
+        && request.resource.data.keys().hasOnly([
+          'classId',
+          'instructorId'
+        ])
+
+        && request.resource.data.instructorId
+          == request.auth.uid
+
+        && getAfter(
+          /databases/$(database)/documents/classes/$(request.resource.data.classId)
+        ).data.instructorId == request.auth.uid
+
+        && getAfter(
+          /databases/$(database)/documents/classes/$(request.resource.data.classId)
+        ).data.joinCode == code;
+
+      allow update: if false;
+
+      allow delete: if signedIn()
+        && resource.data.instructorId == request.auth.uid;
+    }
+
+
+    // ==========================================
+    // CLASSROOM ANNOUNCEMENTS
+    // ==========================================
+
+    match /announcements/{id} {
+
+      allow get: if signedIn() && (
+        resource == null
+        || isMemberOf(resource.data.classId)
+      );
+
+      allow list: if signedIn()
+        && isMemberOf(resource.data.classId);
+
+      allow create: if isTeacherOf(
+        request.resource.data.classId
+      );
+
+      allow update: if false;
+
+      allow delete: if isTeacherOf(
+        resource.data.classId
+      );
+    }
+
+
+    // ==========================================
+    // ASSIGNMENTS AND CLASSWORK
+    // ==========================================
+
+    match /assignments/{id} {
+
+      allow get: if signedIn() && (
+        resource == null
+        || isMemberOf(resource.data.classId)
+      );
+
+      allow list: if signedIn()
+        && isMemberOf(resource.data.classId);
+
+      allow create: if isTeacherOf(
+        request.resource.data.classId
+      )
+
+        && request.resource.data.points is int
+
+        && request.resource.data.points >= 0;
+
+      allow update: if isTeacherOf(
+        resource.data.classId
+      )
+
+        && request.resource.data.classId
+          == resource.data.classId
+
+        && request.resource.data.points is int
+
+        && request.resource.data.points >= 0;
+
+      allow delete: if isTeacherOf(
+        resource.data.classId
+      );
+    }
+
+
+    // ==========================================
+    // STUDENT SUBMISSIONS AND GRADING
+    // ==========================================
+
+    match /submissions/{sid} {
+
+      allow get: if signedIn() && (
+
+        resource == null
+
+        || resource.data.studentId == request.auth.uid
+
+        || isTeacherOf(resource.data.classId)
+      );
+
+      allow list: if signedIn() && (
+
+        resource.data.studentId == request.auth.uid
+
+        || isTeacherOf(resource.data.classId)
+      );
+
+
+      // Student creates own submission.
+      allow create: if signedIn()
+
+        && request.resource.data.keys().hasOnly([
+          'classId',
+          'workId',
+          'studentId',
+          'studentName',
+          'links',
+          'attachments',
+          'note',
+          'submittedAt'
+        ])
+
+        && request.resource.data.studentId
+          == request.auth.uid
+
+        && sid == request.resource.data.workId
+          + '_' + request.auth.uid
+
+        && workOf(request.resource.data.workId).classId
+          == request.resource.data.classId
+
+        && request.auth.uid in
+          classOf(request.resource.data.classId).studentIds
+
+        && request.resource.data.links is list
+
+        && request.resource.data.attachments is list
+
+        // Accept file only, link only, or both.
+        && (
+          request.resource.data.links.size() > 0
+          || request.resource.data.attachments.size() > 0
+        )
+
+        && request.resource.data.submittedAt
+          == request.time
+
+        && workOpen(request.resource.data.workId);
+
+
+      allow update: if signedIn() && (
+
+        // Student updates own ungraded submission.
+        (
+          resource.data.studentId == request.auth.uid
+
+          && request.auth.uid in
+            classOf(resource.data.classId).studentIds
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'links',
+              'attachments',
+              'note',
+              'submittedAt'
+            ])
+
+          && resource.data.get('grade', null) == null
+
+          && request.resource.data.links is list
+
+          && request.resource.data.attachments is list
+
+          && (
+            request.resource.data.links.size() > 0
+            || request.resource.data.attachments.size() > 0
+          )
+
+          && request.resource.data.submittedAt
+            == request.time
+
+          && workOpen(resource.data.workId)
+        )
+
+
+        // Only the assigned instructor can grade.
+        || (
+          isTeacherOf(resource.data.classId)
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'grade',
+              'feedback',
+              'gradedAt'
+            ])
+
+          && validGrade(resource.data.workId)
+
+          && request.resource.data.gradedAt
+            == request.time
+        )
+      );
+
+      allow delete: if false;
+    }
+
+
+    // ==========================================
+    // SECURE FIRESTORE FILE ATTACHMENTS
+    // Maximum size: 800 KB for Firestore files
+    // Google Drive attachments are separate
+    // ==========================================
+
+    match /files/{fid} {
+
+      // Owner and classroom-based access.
+      allow get: if canReadFile();
+
+      allow list: if false;
+
+      allow create: if signedIn()
+
+        && request.resource.data.keys().hasAll([
+          'ownerId',
+          'classId',
+          'submissionOnly',
+          'name',
+          'size',
+          'contentType',
+          'data',
+          'createdAt'
+        ])
+
+        && request.resource.data.keys().hasOnly([
+          'ownerId',
+          'classId',
+          'submissionOnly',
+          'name',
+          'size',
+          'contentType',
+          'data',
+          'createdAt'
+        ])
+
+        && request.resource.data.ownerId
+          == request.auth.uid
+
+        && request.resource.data.name is string
+
+        && request.resource.data.contentType is string
+
+        && request.resource.data.size is int
+
+        && request.resource.data.data is bytes
+
+        && request.resource.data.size > 0
+
+        && request.resource.data.size <= 819200
+
+        && request.resource.data.data.size()
+          == request.resource.data.size
+
+        && request.resource.data.createdAt
+          == request.time
+
+        && validFileContext()
+
+        && (
+
+          request.resource.data.submissionOnly == false
+
+          || request.resource.data.contentType in [
+            'image/jpeg',
+            'image/png',
+            'application/pdf'
+          ]
+        );
+
+      // Prevent changing file ownership,
+      // classroom, privacy and file contents.
+      allow update: if false;
+
+      allow delete: if signedIn()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+
+    // ==========================================
+    // NOTIFICATIONS
+    // ==========================================
+
+    match /notifications/{id} {
+
+      allow read: if signedIn()
+        && resource.data.toUid == request.auth.uid;
+
+      allow create: if signedIn()
+
+        && request.resource.data.keys().hasOnly([
+          'toUid',
+          'fromUid',
+          'fromName',
+          'text',
+          'classId',
+          'workId',
+          'createdAt',
+          'read'
+        ])
+
+        && request.resource.data.fromUid
+          == request.auth.uid
+
+        && request.resource.data.toUid
+          != request.auth.uid
+
+        && isMemberOf(request.resource.data.classId)
+
+        && (
+
+          request.resource.data.toUid
+            == classOf(
+              request.resource.data.classId
+            ).instructorId
+
+          || request.resource.data.toUid in
+            classOf(
+              request.resource.data.classId
+            ).studentIds
+        )
+
+        && request.resource.data.read == false
+
+        && request.resource.data.createdAt
+          == request.time;
+
+      allow update: if signedIn()
+
+        && resource.data.toUid == request.auth.uid
+
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'read'
+          ])
+
+        && request.resource.data.read is bool;
+
+      allow delete: if signedIn()
+        && resource.data.toUid == request.auth.uid;
+    }
+
+
+    // ==========================================
+    // DEFAULT DENY
+    // Deny access to unspecified collections
+    // ==========================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

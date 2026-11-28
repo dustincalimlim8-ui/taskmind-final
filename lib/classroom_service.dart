@@ -611,10 +611,8 @@ class Classroom {
 
   static final Map _names = {};
 
-  static names(List<String> ids) =>
-      Future.value(
-        Map.fromIterable(const [], key: (k) => '$k', value: (v) => '$v'),
-      ).then((out) async {
+  static Future<Map<String, String>> names(List<String> ids) =>
+      Future.value({for (var e in const []) '$e': '$e'}).then((out) async {
         for (final id in ids) {
           final cached = _names[id];
           if (cached != null) {
@@ -622,7 +620,7 @@ class Classroom {
             continue;
           }
           try {
-            final d = await _db.collection('users').doc(id).get();
+            final d = await _db.collection('user_directory').doc(id).get();
             final n = (d.data()?['name'] as String?) ?? 'Student';
             _names[id] = n;
             out[id] = n;

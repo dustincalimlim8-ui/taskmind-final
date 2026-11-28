@@ -27,11 +27,13 @@ class MessageService {
 
   static void send({required String toName, required String body}) {
     final fromName = AuthService.currentUser?.name ?? 'Guest';
-    _messages.add(AppMessage(
-      fromName: fromName,
-      toName: toName,
-      body: body.trim(),
-      sentAt: DateTime.now(),
-    ));
+    _messages.add(
+      AppMessage(
+        fromName: fromName,
+        toName: toName,
+        body: body.trim(),
+        sentAt: DateTime.now(),
+      ),
+    );
   }
 }

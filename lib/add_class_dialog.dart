@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_data.dart';
 
 const List<Color> _kClassColors = [
@@ -30,15 +31,15 @@ Future<void> showJoinClassDialog(BuildContext context) {
           color: _kClassColors[AppData.classes.length % _kClassColors.length],
         );
         Navigator.of(dialogContext).pop();
-        messenger.showSnackBar(
-          SnackBar(content: Text('You joined $subject')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('You joined $subject')));
       }
 
       return AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Join a Class',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Join a Class',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
         content: Form(
           key: formKey,
           child: SizedBox(
@@ -55,8 +56,9 @@ Future<void> showJoinClassDialog(BuildContext context) {
               validator: (v) {
                 final value = (v ?? '').trim();
                 if (value.isEmpty) return 'Type the subject you want to join';
-                final alreadyJoined = AppData.classes
-                    .any((c) => c.title.toLowerCase() == value.toLowerCase());
+                final alreadyJoined = AppData.classes.any(
+                  (c) => c.title.toLowerCase() == value.toLowerCase(),
+                );
                 if (alreadyJoined) return 'You already joined this class';
                 return null;
               },

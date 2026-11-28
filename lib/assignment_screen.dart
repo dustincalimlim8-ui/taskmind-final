@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 import 'app_data.dart';
 import 'assignment_detail_screen.dart';
@@ -10,7 +11,7 @@ class AssignmentsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: AppData.version,
-      builder: (context, _, __) {
+      builder: (context, _, _) {
         final assignments = List<AppAssignment>.from(AppData.assignments)
           ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
@@ -26,8 +27,17 @@ class AssignmentsScreen extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: const [
-                        Text('Assignments', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-                        Text('Track and submit your coursework tasks', style: TextStyle(color: Colors.grey)),
+                        Text(
+                          'Assignments',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Track and submit your coursework tasks',
+                          style: TextStyle(color: Colors.grey),
+                        ),
                       ],
                     ),
                   ],
@@ -36,13 +46,20 @@ class AssignmentsScreen extends StatelessWidget {
                 if (assignments.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 30),
-                    child: Center(child: Text('No assignments yet.', style: TextStyle(color: Colors.grey))),
+                    child: Center(
+                      child: Text(
+                        'No assignments yet.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
                   )
                 else
-                  ...assignments.map((a) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _AssignmentCard(assignment: a),
-                      )),
+                  ...assignments.map(
+                    (a) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _AssignmentCard(assignment: a),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -58,15 +75,27 @@ class _AssignmentCard extends StatelessWidget {
 
   String _formatDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
-    final overdue = assignment.status != AssignmentStatus.completed && d.isBefore(DateTime.now());
+    final overdue =
+        assignment.status != AssignmentStatus.completed &&
+        d.isBefore(DateTime.now());
     final prefix = assignment.status == AssignmentStatus.completed
         ? 'Submitted'
         : overdue
-            ? 'Overdue'
-            : 'Due';
+        ? 'Overdue'
+        : 'Due';
     return '$prefix: ${months[d.month - 1]} ${d.day}, ${d.year}';
   }
 
@@ -96,7 +125,9 @@ class _AssignmentCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => AssignmentDetailScreen(assignmentId: assignment.id)),
+          MaterialPageRoute(
+            builder: (_) => AssignmentDetailScreen(assignmentId: assignment.id),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -104,7 +135,7 @@ class _AssignmentCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: cls.color.withOpacity(0.15),
+                backgroundColor: cls.color.withValues(alpha: 0.15),
                 child: Icon(_iconFor(cls.id), color: cls.color, size: 24),
               ),
               const SizedBox(width: 16),
@@ -112,27 +143,57 @@ class _AssignmentCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(assignment.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(
+                      assignment.title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(cls.title, style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                    Text(
+                      cls.title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(_formatDate(assignment.dueDate), style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    Text(
+                      _formatDate(assignment.dueDate),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               PopupMenuButton<AssignmentStatus>(
                 tooltip: 'Change status',
-                onSelected: (status) => AppData.setAssignmentStatus(assignment.id, status),
+                onSelected: (status) =>
+                    AppData.setAssignmentStatus(assignment.id, status),
                 itemBuilder: (context) => AssignmentStatus.values
                     .map((s) => PopupMenuItem(value: s, child: Text(s.label)))
                     .toList(),
                 child: Chip(
-                  label: Text(assignment.status.label,
-                      style: TextStyle(color: assignment.status.color, fontWeight: FontWeight.bold)),
-                  backgroundColor: assignment.status.color.withOpacity(0.1),
+                  label: Text(
+                    assignment.status.label,
+                    style: TextStyle(
+                      color: assignment.status.color,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  backgroundColor: assignment.status.color.withValues(
+                    alpha: 0.1,
+                  ),
                   side: BorderSide.none,
-                  avatar: Icon(Icons.arrow_drop_down, size: 16, color: assignment.status.color),
+                  avatar: Icon(
+                    Icons.arrow_drop_down,
+                    size: 16,
+                    color: assignment.status.color,
+                  ),
                 ),
               ),
             ],

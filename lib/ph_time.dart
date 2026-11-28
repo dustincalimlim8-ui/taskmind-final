@@ -5,8 +5,18 @@ class Ph {
 
   static const Duration offset = Duration(hours: 8);
   static const List<String> _m = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   static DateTime toPh(DateTime t) => t.toUtc().add(offset);

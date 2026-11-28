@@ -1,6 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'drive_bridge.dart';
+
 import 'dart:ui' as ui;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 import 'app_search_field.dart';
 import 'auth_service.dart';
@@ -21,18 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _emailController;
   late final TextEditingController _bioController;
 
-  // Notification States
-  bool _emailAlerts = true;
-  bool _pushReminders = false;
-  bool _assignmentReminders = true;
-  bool _gradeUpdates = true;
-
-  // Appearance States
-  bool _highDensityGrid = true;
-
-  // Privacy States
-  bool _visibleDirectory = true;
-  bool _anonymousForum = false;
+  bool _profileBusy = false;
 
   @override
   void initState() {
@@ -56,9 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _photoMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _changePhoto({required bool remove}) async {
@@ -87,25 +83,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final file = result.files.single;
       final bytes = file.bytes;
 
-      if (bytes == null ||
-          bytes.isEmpty ||
-          bytes.lengthInBytes > 800 * 1024) {
+      if (bytes == null || bytes.isEmpty || bytes.lengthInBytes > 800 * 1024) {
         _photoMessage('Please select an image up to 800 KB.');
         return;
       }
 
-      final jpg = bytes.length >= 3 &&
+      final jpg =
+          bytes.length >= 3 &&
           bytes[0] == 255 &&
           bytes[1] == 216 &&
           bytes[2] == 255;
 
-      final png = bytes.length >= 8 &&
+      final png =
+          bytes.length >= 8 &&
           bytes[0] == 137 &&
           bytes[1] == 80 &&
           bytes[2] == 78 &&
           bytes[3] == 71;
 
-      final gif = bytes.length >= 6 &&
+      final gif =
+          bytes.length >= 6 &&
           bytes[0] == 71 &&
           bytes[1] == 73 &&
           bytes[2] == 70;
@@ -116,10 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       try {
-        final codec = await ui.instantiateImageCodec(
-          bytes,
-          targetWidth: 256,
-        );
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 256);
 
         try {
           final frame = await codec.getNextFrame();
@@ -146,20 +140,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _saveProfile() {
-    if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Full name cannot be empty')),
-      );
+  Future<void> _saveProfile() async {
+    if (_profileBusy) return;
+
+    final name = _nameController.text.trim();
+
+    if (name.isEmpty || name.length > 150) {
+      _photoMessage('Full name must contain 1 to 150 characters.');
       return;
     }
-    AuthService.updateProfile(
-      name: _nameController.text,
-      bio: _bioController.text,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profile updated')),
-    );
+
+    setState(() => _profileBusy = true);
+
+    try {
+      await AuthService.updateProfile(
+        name: name,
+        bio: _bioController.text.trim(),
+      );
+
+      if (!mounted) return;
+      _photoMessage('Profile updated successfully.');
+    } catch (e) {
+      debugPrint('Profile save failed: $e');
+      _photoMessage('Unable to save profile. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() => _profileBusy = false);
+      }
+    }
   }
 
   @override
@@ -167,7 +175,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Each section lists the words it can be found by.
     final sections = <_SettingsSection>[
       _SettingsSection(
-        keywords: 'profile information avatar photo picture upload new remove '
+        keywords:
+            'profile information avatar photo picture upload new remove '
             'full name email address bio about yourself',
         children: [
           const _SectionHeader(title: 'Profile Information'),
@@ -195,7 +204,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               : MemoryImage(user!.photoBytes!),
                           child: Text(
                             user?.initials ?? '?',
-                            style: const TextStyle(color: Colors.white, fontSize: 18),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                            ),
                           ),
                         ),
                       ),
@@ -208,10 +220,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           backgroundColor: AppColors.brandDeep,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                         ),
-                        child: const Text('Upload New', style: TextStyle(fontSize: 12)),
+                        child: const Text(
+                          'Upload New',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
@@ -221,15 +241,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.redAccent,
                           side: BorderSide(color: AppColors.redBorder),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                         ),
-                        child: const Text('Remove', style: TextStyle(fontSize: 12)),
+                        child: const Text(
+                          'Remove',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text('JPG, GIF or PNG. Max size of 800K', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  const Text(
+                    'JPG, GIF or PNG. Max size of 800K',
+                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
                   const SizedBox(height: 20),
                   Row(
                     children: [
@@ -262,15 +293,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: ElevatedButton(
-                      onPressed: _saveProfile,
+                      onPressed: _profileBusy ? null : _saveProfile,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.brandDeep,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
-                      child: const Text('Save Changes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        _profileBusy ? 'Saving...' : 'Save Changes',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -282,40 +324,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
 
       _SettingsSection(
-        keywords: 'notification preferences email alerts push reminders '
-            'assignment reminders grade updates daily summary course updates '
-            'class cancellations global news browser instructor posts deadline '
-            'submission scores annotations',
+        keywords: 'notifications assignment reminders grades deadline updates',
         children: [
-          const _SectionHeader(title: 'Notification Preferences'),
+          const _SectionHeader(title: 'Notifications'),
           const SizedBox(height: 12),
           _SettingsGroup(
             children: [
-              _SwitchTile(
-                title: 'Email Alerts',
-                subtitle: 'Receive daily summary logs of all course updates, class cancellations and global news.',
-                value: _emailAlerts,
-                onChanged: (val) => setState(() => _emailAlerts = val),
+              _InfoTile(
+                icon: Icons.notifications_active_outlined,
+                title: 'In-app notifications',
+                subtitle: 'View classroom updates and available notifications using the notification bell.',
               ),
-              _SwitchTile(
-                title: 'Push Reminders',
-                subtitle: 'Get real-time browser alerts immediately for immediate instructor posts.',
-                value: _pushReminders,
-                onChanged: (val) => setState(() => _pushReminders = val),
-              ),
-              _SwitchTile(
-                title: 'Assignment Reminders',
-                subtitle: 'Receive cautionary notifications 24 hours prior to deadline submission timings.',
-                value: _assignmentReminders,
-                onChanged: (val) => setState(() => _assignmentReminders = val),
-              ),
-              _SwitchTile(
-                title: 'Grade Updates',
-                subtitle: 'Get instantly updated when an instructor publishes scores and coursework annotations.',
-                value: _gradeUpdates,
-                onChanged: (val) => setState(() => _gradeUpdates = val),
-                isLast: true,
-              ),
+              if (!(AuthService.currentUser?.isInstructor ?? false))
+                const _InfoTile(
+                  icon: Icons.assignment_outlined,
+                  title: 'Assignment reminders',
+                  subtitle: 'Automatically displays assignments due today, tomorrow, and recently missed deadlines.',
+                ),
             ],
           ),
           const SizedBox(height: 28),
@@ -323,10 +348,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
 
       _SettingsSection(
-        keywords: 'appearance performance settings dark theme mode high-density '
-            'grid layout colors contrast spacing margins condensed lists screen',
+        keywords: 'appearance dark theme mode colors contrast',
         children: [
-          const _SectionHeader(title: 'Appearance & Performance Settings'),
+          const _SectionHeader(title: 'Appearance'),
           const SizedBox(height: 12),
           _SettingsGroup(
             children: [
@@ -334,19 +358,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 valueListenable: ThemeService.darkMode,
                 builder: (context, isDark, _) => _SwitchTile(
                   title: 'Dark Theme Mode',
-                  subtitle: 'Adapt the operational UI portal layout colors to safe-contrast dark values. '
-                      'Turns the whole app black, including all screens, cards, dialogs and menus.',
+                  subtitle:
+                      'Switch between light and dark appearance. '
+                      'Applies to the current app session.',
                   value: isDark,
                   onChanged: (val) => ThemeService.setDark(val),
+                  isLast: true,
                 ),
               ),
-              _SwitchTile(
-                title: 'High-Density Grid Layout',
-                subtitle: 'Render smaller spacing, tighter margins and condensed lists to maximize screen real estate.',
-                value: _highDensityGrid,
-                onChanged: (val) => setState(() => _highDensityGrid = val),
-                isLast: true,
-              ),
             ],
           ),
           const SizedBox(height: 28),
@@ -354,26 +373,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
 
       _SettingsSection(
-        keywords: 'privacy portal visibility visible directory presence '
-            'anonymous discussion forum posts class peers search profile '
-            'email roster records hide picture boards',
+        keywords: 'privacy security profile directory classroom file sharing',
         children: [
-          const _SectionHeader(title: 'Privacy & Portal Visibility'),
+          const _SectionHeader(title: 'Privacy & Security'),
           const SizedBox(height: 12),
           _SettingsGroup(
-            children: [
-              _SwitchTile(
-                title: 'Visible Directory Presence',
-                subtitle: 'Allow class peers to search your profile, email, and class roster records.',
-                value: _visibleDirectory,
-                onChanged: (val) => setState(() => _visibleDirectory = val),
+            children: const [
+              _InfoTile(
+                icon: Icons.shield_outlined,
+                title: 'Private account information',
+                subtitle: 'Your private Firestore profile is restricted to your account. Signed-in users can retrieve your directory name using your user ID.',
               ),
-              _SwitchTile(
-                title: 'Anonymous Discussion Forum Posts',
-                subtitle: 'Hide my profile metadata picture under posts on class discussion boards by default.',
-                value: _anonymousForum,
-                onChanged: (val) => setState(() => _anonymousForum = val),
-                isLast: true,
+              _InfoTile(
+                icon: Icons.lock_outline,
+                title: 'Classroom permissions',
+                subtitle: 'Classroom records are restricted according to membership and account permissions.',
+              ),
+              _InfoTile(
+                icon: Icons.link_outlined,
+                title: 'Google Drive file sharing',
+                subtitle: 'Files shared using Anyone with the link may be opened by anyone who obtains that link. Disconnecting Drive does not revoke existing file sharing.',
               ),
             ],
           ),
@@ -382,9 +401,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
 
       _SettingsSection(
-        keywords: 'account connected services google workspace connection '
-            'calendar drive sync uploads connected danger zone delete account '
-            'permanently disable student access portfolio submission data',
+        keywords: 'account connected services google drive connect disconnect',
         children: [
           const _SectionHeader(title: 'Account & Connected Services'),
           const SizedBox(height: 12),
@@ -398,57 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.all(20.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.g_mobiledata, size: 28, color: Colors.blue),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
-                            Text('Google Workspace Connection', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                            Text('Used to automatically sync Calendar and Drive uploads.', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.greenBg,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text('Connected', style: TextStyle(color: AppColors.greenText, fontSize: 11, fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16.0),
-                    child: Divider(height: 1, color: AppColors.border),
-                  ),
-                  const Text('Danger Zone', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Permanently disable the student access profile and remove all stored class portfolio submission data.',
-                          style: TextStyle(fontSize: 11, color: Colors.grey),
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: () {},
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.redAccent),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                        ),
-                        child: const Text('Delete Account', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ],
+                children: [const _DriveConnectionCard()],
               ),
             ),
           ),
@@ -456,8 +423,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ];
 
-    final bool anyMatch =
-        sections.any((s) => matchesQuery(_query, [s.keywords]));
+    final bool anyMatch = sections.any(
+      (s) => matchesQuery(_query, [s.keywords]),
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -472,9 +440,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Row(
                   children: const [
-                    Text('Portal', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    Text(
+                      'Portal',
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
                     Icon(Icons.chevron_right, size: 16, color: Colors.grey),
-                    Text('Settings', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    Text(
+                      'Settings',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
                   ],
                 ),
                 Row(
@@ -492,16 +469,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: AppColors.border),
                       ),
-                      child: Icon(Icons.stars, size: 18, color: AppColors.accent),
+                      child: Icon(
+                        Icons.stars,
+                        size: 18,
+                        color: AppColors.accent,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.blueBg,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Text('2026', style: TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        '2026',
+                        style: TextStyle(
+                          color: AppColors.accent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -546,7 +537,11 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.text),
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.bold,
+        color: AppColors.text,
+      ),
     );
   }
 }
@@ -564,6 +559,56 @@ class _SettingsGroup extends StatelessWidget {
         side: BorderSide(color: AppColors.border),
       ),
       child: Column(children: children),
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _InfoTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppColors.brandDeep, size: 24),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -595,22 +640,37 @@ class _SwitchTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
                   ],
                 ),
               ),
               Switch(
                 value: value,
                 onChanged: onChanged,
-                activeColor: Colors.white,
+                activeThumbColor: Colors.white,
                 activeTrackColor: AppColors.brandDeep,
               ),
             ],
           ),
         ),
-        if (!isLast) Divider(height: 1, indent: 20, endIndent: 20, color: AppColors.border),
+        if (!isLast)
+          Divider(
+            height: 1,
+            indent: 20,
+            endIndent: 20,
+            color: AppColors.border,
+          ),
       ],
     );
   }
@@ -636,7 +696,10 @@ class _InputField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
@@ -647,7 +710,10 @@ class _InputField extends StatelessWidget {
             hintStyle: const TextStyle(fontSize: 12, color: Colors.grey),
             filled: true,
             fillColor: enabled ? AppColors.surface : AppColors.subtle,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
               borderSide: BorderSide(color: AppColors.border),
@@ -662,6 +728,205 @@ class _InputField extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _DriveConnectionCard extends StatefulWidget {
+  const _DriveConnectionCard();
+
+  @override
+  State<_DriveConnectionCard> createState() => _DriveConnectionCardState();
+}
+
+class _DriveConnectionCardState extends State<_DriveConnectionCard> {
+  bool _connected = false;
+  bool _busy = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _connected = kIsWeb && DriveBridge.isConnected;
+
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!mounted) return;
+
+      final next = kIsWeb && DriveBridge.isConnected;
+
+      if (_connected != next) {
+        setState(() => _connected = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _toggleConnection() async {
+    if (_busy || !kIsWeb) return;
+
+    final uid = AuthService.currentUser?.uid;
+    if (uid == null) return;
+
+    setState(() => _busy = true);
+
+    try {
+      if (DriveBridge.isConnected) {
+        DriveBridge.disconnect();
+      } else {
+        await DriveBridge.connect();
+      }
+
+      if (!mounted || AuthService.currentUser?.uid != uid) {
+        return;
+      }
+
+      setState(() {
+        _connected = DriveBridge.isConnected;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _connected
+                ? 'Google Drive connected successfully.'
+                : 'Google Drive disconnected.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to complete Google Drive connection.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.greenBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                Icons.cloud_outlined,
+                color: AppColors.greenText,
+                size: 26,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Google Drive',
+                    style: TextStyle(
+                      color: AppColors.text,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Personal cloud storage',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _connected ? AppColors.greenBg : AppColors.subtle,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                _connected ? 'Connected' : 'Not connected',
+                style: TextStyle(
+                  color: _connected
+                      ? AppColors.greenText
+                      : colors.onSurfaceVariant,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Connect your personal Google Drive to attach and '
+          'upload coursework files. TaskMind only accesses '
+          'files authorized by you.',
+          style: TextStyle(
+            color: colors.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (!kIsWeb)
+          const Text(
+            'Google Drive connection is currently available '
+            'on the TaskMind website.',
+            style: TextStyle(fontSize: 12),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _toggleConnection,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(_connected ? Icons.link_off : Icons.link, size: 18),
+              label: Text(
+                _busy
+                    ? 'Please wait...'
+                    : _connected
+                    ? 'Disconnect Google Drive'
+                    : 'Connect Google Drive',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _connected
+                    ? colors.error
+                    : AppColors.brandDeep,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

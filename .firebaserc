@@ -1,5 +1,7 @@
 {
-  "projects": {},
+  "projects": {
+    "production": "taskmind-64ac1"
+  },
   "targets": {
     "taskmind-64ac1": {
       "hosting": {

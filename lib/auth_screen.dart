@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_shell.dart';
 import 'auth_service.dart';
+import 'legal_content.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -20,6 +21,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _nameController = TextEditingController();
 
   bool _isLogin = true;
+  bool _acceptedPolicies = false;
   String _role = UserRole.student;
   bool _obscurePassword = true;
   bool _loading = false;
@@ -36,6 +38,14 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (_loading) return;
     if (!_formKey.currentState!.validate()) return;
+
+    if (!_isLogin && !_acceptedPolicies) {
+      setState(() {
+        _errorMessage =
+            'Please accept the Terms of Service and Privacy Policy.';
+      });
+      return;
+    }
 
     setState(() {
       _loading = true;
@@ -73,6 +83,7 @@ class _AuthScreenState extends State<AuthScreen> {
   void _toggleMode() {
     setState(() {
       _isLogin = !_isLogin;
+      _acceptedPolicies = false;
       _errorMessage = null;
       _obscurePassword = true;
     });
@@ -404,6 +415,100 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Future<void> _showPolicy(bool privacy) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        scrollable: true,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(
+              privacy ? Icons.shield_outlined : Icons.description_outlined,
+              color: AppColors.brand,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(privacy ? 'Privacy Policy' : 'Terms of Service'),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 520,
+          child: SelectableText(
+            privacy ? taskMindPrivacy : taskMindTerms,
+            style: TextStyle(color: AppColors.text, fontSize: 13, height: 1.6),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _policyLinks() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        TextButton(
+          onPressed: () => _showPolicy(true),
+          child: const Text('Privacy Policy', style: TextStyle(fontSize: 12)),
+        ),
+        TextButton(
+          onPressed: () => _showPolicy(false),
+          child: const Text('Terms of Service', style: TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
+  }
+
+  Widget _policyAgreement() {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                value: _acceptedPolicies,
+                activeColor: AppColors.brand,
+                onChanged: _loading
+                    ? null
+                    : (value) => setState(() {
+                        _acceptedPolicies = value ?? false;
+                        _errorMessage = null;
+                      }),
+              ),
+              Expanded(
+                child: Text(
+                  'I have read the Privacy Policy and agree to the Terms of Service.',
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _policyLinks(),
+        ],
+      ),
+    );
+  }
+
   Widget _authForm(bool wide) {
     final roleLabel = UserRole.label(_role);
     final scheme = Theme.of(context).colorScheme;
@@ -595,8 +700,15 @@ class _AuthScreenState extends State<AuthScreen> {
 
               const SizedBox(height: 5),
 
+              if (!_isLogin) ...[
+                _policyAgreement(),
+                const SizedBox(height: 12),
+              ],
+
               FilledButton(
-                onPressed: _loading ? null : _submit,
+                onPressed: _loading || (!_isLogin && !_acceptedPolicies)
+                    ? null
+                    : _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: scheme.primary,
                   foregroundColor: scheme.onPrimary,
@@ -654,6 +766,19 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
               ),
+
+              if (_isLogin) ...[
+                Text(
+                  'Manage classrooms, assignments, submissions, and academic progress in one workspace.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11,
+                    height: 1.5,
+                  ),
+                ),
+                _policyLinks(),
+              ],
 
               Divider(color: AppColors.border),
 
@@ -829,7 +954,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                'We sent a password reset link to $_sentTo.',
+                'If an account exists for $_sentTo, a password reset link will be sent.',
                 style: const TextStyle(fontSize: 14),
               ),
               const SizedBox(height: 8),

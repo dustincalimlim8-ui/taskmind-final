@@ -1,12 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import 'app_colors.dart';
 import 'classroom_service.dart';
 
 String initialsOf(String name) {
-  final parts =
-      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return '?';
   if (parts.length == 1) return parts.first[0].toUpperCase();
   return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -21,34 +26,34 @@ Color shade(Color c, double amt) {
 }
 
 List<BoxShadow> softShadow() => [
-      BoxShadow(
-        color: Colors.black.withOpacity(AppColors.isDark ? 0.30 : 0.05),
-        blurRadius: 18,
-        offset: const Offset(0, 6),
-      ),
-    ];
+  BoxShadow(
+    color: Colors.black.withValues(alpha: AppColors.isDark ? 0.30 : 0.05),
+    blurRadius: 18,
+    offset: const Offset(0, 6),
+  ),
+];
 
 List<BoxShadow> hoverShadow() => [
-      BoxShadow(
-        color: Colors.black.withOpacity(AppColors.isDark ? 0.5 : 0.13),
-        blurRadius: 30,
-        offset: const Offset(0, 14),
-      ),
-    ];
+  BoxShadow(
+    color: Colors.black.withValues(alpha: AppColors.isDark ? 0.5 : 0.13),
+    blurRadius: 30,
+    offset: const Offset(0, 14),
+  ),
+];
 
 BoxDecoration cardDecoration({bool shadow = false}) => BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          AppColors.surface.withValues(alpha: 0.96),
-          AppColors.surface.withValues(alpha: 0.78),
-        ],
-      ),
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: AppColors.border),
-      boxShadow: shadow ? softShadow() : null,
-    );
+  gradient: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      AppColors.surface.withValues(alpha: 0.96),
+      AppColors.surface.withValues(alpha: 0.78),
+    ],
+  ),
+  borderRadius: BorderRadius.circular(22),
+  border: Border.all(color: AppColors.border),
+  boxShadow: shadow ? softShadow() : null,
+);
 
 Future<void> openLink(BuildContext context, String raw) async {
   var url = raw.trim();
@@ -60,9 +65,9 @@ Future<void> openLink(BuildContext context, String raw) async {
     ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   } catch (_) {}
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Could not open that link.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Could not open that link.')));
   }
 }
 
@@ -77,7 +82,7 @@ class StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: status.color.withOpacity(0.13),
+        color: status.color.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -86,8 +91,10 @@ class StatusChip extends StatelessWidget {
           Container(
             width: 7,
             height: 7,
-            decoration:
-                BoxDecoration(color: status.color, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: status.color,
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 6),
           Text(
@@ -172,8 +179,7 @@ class _HoverLiftState extends State<HoverLift> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
-          transform:
-              Matrix4.translationValues(0, _hover ? -widget.lift : 0, 0),
+          transform: Matrix4.translationValues(0, _hover ? -widget.lift : 0, 0),
           decoration: BoxDecoration(
             borderRadius: r,
             boxShadow: _hover ? hoverShadow() : softShadow(),
@@ -266,14 +272,23 @@ class ClassBanner extends StatelessWidget {
 class _PatternPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final a = Paint()..color = Colors.white.withOpacity(0.10);
-    final b = Paint()..color = Colors.white.withOpacity(0.07);
+    final a = Paint()..color = Colors.white.withValues(alpha: 0.10);
+    final b = Paint()..color = Colors.white.withValues(alpha: 0.07);
     canvas.drawCircle(
-        Offset(size.width * 0.92, size.height * 0.1), size.height * 0.55, a);
+      Offset(size.width * 0.92, size.height * 0.1),
+      size.height * 0.55,
+      a,
+    );
     canvas.drawCircle(
-        Offset(size.width * 0.72, size.height * 1.1), size.height * 0.7, b);
+      Offset(size.width * 0.72, size.height * 1.1),
+      size.height * 0.7,
+      b,
+    );
     canvas.drawCircle(
-        Offset(size.width * 0.04, size.height * 1.15), size.height * 0.45, a);
+      Offset(size.width * 0.04, size.height * 1.15),
+      size.height * 0.45,
+      a,
+    );
   }
 
   @override
@@ -296,13 +311,17 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                  color: AppColors.brandSoft, shape: BoxShape.circle),
+                color: AppColors.brandSoft,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, size: 34, color: AppColors.brand),
             ),
             const SizedBox(height: 14),
-            Text(text,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted, height: 1.4)),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, height: 1.4),
+            ),
           ],
         ),
       ),

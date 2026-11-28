@@ -176,7 +176,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${work.points} points  •  ${due == null ? 'No due date' : 'Due ${Ph.dateTime(due)} (PH time)'}',
+            '${work.points} points  â€¢  ${due == null ? 'No due date' : 'Due ${Ph.dateTime(due)} (PH time)'}',
             style: TextStyle(color: AppColors.textMuted),
           ),
           if (due != null)
@@ -237,7 +237,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-// ───────────────────── Instructor: who submitted ─────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Instructor: who submitted â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _InstructorPanel extends StatefulWidget {
   final ClassRoom cls;
@@ -381,7 +381,7 @@ class _InstructorPanelState extends State<_InstructorPanel> {
                                           ? 'Submitted'
                                           : 'Not submitted')) +
                                 ((r.sub?.attachments.length ?? 0) > 0
-                                    ? '  •  ${r.sub!.attachments.length} file(s)'
+                                    ? '  â€¢  ${r.sub!.attachments.length} file(s)'
                                     : ''),
                           ),
                           trailing: Row(
@@ -421,7 +421,7 @@ class _InstructorPanelState extends State<_InstructorPanel> {
   }
 }
 
-// ───────────────────── Student: submit work ─────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Student: submit work â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _SubmitForm extends StatefulWidget {
   final ClassWork work;
@@ -496,14 +496,31 @@ class _SubmitFormState extends State<_SubmitForm> {
       _busy = true;
       _err = null;
     });
-    if (_files.any((file) =>
-        !const ['image/jpeg', 'image/png', 'application/pdf']
-            .contains(file.contentType) ||
-        file.size <= 0 ||
-        file.size > kMaxAttachmentBytes)) {
+    // Google Drive references are validated separately from legacy files.
+    final hasInvalidDriveFile = _files.any(
+      (file) =>
+          file.isDrive &&
+          ((file.driveFileId ?? '').isEmpty || (file.driveUrl ?? '').isEmpty),
+    );
+
+    // Preserve existing mobile/Firestore restrictions.
+    final hasInvalidLegacyFile = _files.any(
+      (file) =>
+          !file.isDrive &&
+          (!const [
+                'image/jpeg',
+                'image/png',
+                'application/pdf',
+              ].contains(file.contentType) ||
+              file.size <= 0 ||
+              file.size > kMaxAttachmentBytes),
+    );
+
+    if (hasInvalidDriveFile || hasInvalidLegacyFile) {
       setState(() {
         _busy = false;
-        _err = 'Please submit a valid link or file.';
+        _err =
+            'One or more attached files are invalid. Please check your files.';
       });
       return;
     }
@@ -637,6 +654,7 @@ class _SubmitFormState extends State<_SubmitForm> {
                 ),
               ),
             AttachmentPicker(
+              classId: w.classId,
               submissionOnly: true,
               initial: _files,
               onChanged: (l) => _files = l,

@@ -35,6 +35,17 @@
                                          "source":  "**"
                                      }
                                  ],
-                    "target":  "production"
+                    "target":  "production",
+                    "headers":  [
+                                    {
+                                        "headers":  [
+                                                        {
+                                                            "key":  "Cache-Control",
+                                                            "value":  "no-cache, max-age=0, must-revalidate"
+                                                        }
+                                                    ],
+                                        "source":  "**"
+                                    }
+                                ]
                 }
 }

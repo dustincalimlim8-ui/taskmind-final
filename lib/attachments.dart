@@ -4,9 +4,11 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'drive_bridge.dart';
 
 import 'app_colors.dart';
 import 'auth_service.dart';
@@ -38,13 +40,22 @@ class Attachment {
   final int size;
   final String contentType;
 
+  /// Present when this attachment points to a Google Drive file.
+  final String? driveFileId;
+
+  /// Google Drive web-view URL. Drive files remain in the owner's Drive.
+  final String? driveUrl;
+
   const Attachment({
     required this.id,
     required this.name,
     required this.size,
     required this.contentType,
+    this.driveFileId,
+    this.driveUrl,
   });
 
+  bool get isDrive => driveFileId != null && driveFileId!.isNotEmpty;
   bool get isImage => contentType.startsWith('image/');
   bool get isPdf => contentType == 'application/pdf';
   bool get isText => contentType.startsWith('text/');
@@ -54,6 +65,9 @@ class Attachment {
     'name': name,
     'size': size,
     'contentType': contentType,
+    if (driveFileId != null) 'driveFileId': driveFileId,
+    if (driveUrl != null) 'driveUrl': driveUrl,
+    if (isDrive) 'storage': 'google_drive',
   };
 
   factory Attachment.fromMap(Map m) => Attachment(
@@ -61,6 +75,8 @@ class Attachment {
     name: m['name']?.toString() ?? 'file',
     size: (m['size'] as num?)?.toInt() ?? 0,
     contentType: m['contentType']?.toString() ?? 'application/octet-stream',
+    driveFileId: m['driveFileId']?.toString(),
+    driveUrl: m['driveUrl']?.toString(),
   );
 
   static List<Attachment> listFrom(dynamic raw) {
@@ -116,15 +132,81 @@ class AttachmentService {
     return res?.files ?? const [];
   }
 
-  /// Saves one picked file into Firestore (`files` collection).
+  /// Opens Google Picker and returns Drive references without copying the
+  /// selected files into Firestore. The owner controls Drive sharing.
+  static Future<List<Attachment>> pickFromGoogleDrive() async {
+    if (!kIsWeb) {
+      throw AttachmentException(
+        'Google Drive Picker is available on the web app.',
+      );
+    }
+    try {
+      final files = await DriveBridge.pickFiles();
+      return files.map((file) {
+        final name = (file['name'] ?? 'Google Drive file').toString();
+        final mime = (file['mimeType'] ?? '').toString();
+        final id = (file['id'] ?? '').toString();
+        final url = (file['url'] ?? '').toString();
+        final size = file['size'] is num ? (file['size'] as num).toInt() : 0;
+        if (id.isEmpty || url.isEmpty) {
+          throw AttachmentException(
+            'Google Drive returned incomplete file details.',
+          );
+        }
+        return Attachment(
+          id: 'drive_$id',
+          name: name,
+          size: size,
+          contentType: mime.isEmpty ? contentTypeFor(name) : mime,
+          driveFileId: id,
+          driveUrl: url,
+        );
+      }).toList();
+    } catch (e) {
+      if (e is AttachmentException) rethrow;
+      throw AttachmentException('Google Drive could not open: $e');
+    }
+  }
+
+  /// Saves one picked local file into Firestore (`files` collection).
   static Future<Attachment> upload(
     PlatformFile f, {
+    required String classId,
+    required bool submissionOnly,
     void Function(double progress)? onProgress,
   }) async {
     final bytes = f.bytes;
     if (bytes == null) {
       throw AttachmentException('Could not read "${f.name}".');
     }
+
+    // Web uploads go directly to the user's Google Drive. This supports all
+    // file types and follows Google Drive's per-file limits instead of the
+    // small Firestore document limit used by the legacy native upload path.
+    if (kIsWeb) {
+      onProgress?.call(0.15);
+      final type = contentTypeFor(f.name);
+      final uploaded = await DriveBridge.uploadBytes(bytes, f.name, type);
+      onProgress?.call(1);
+      final driveId = (uploaded['id'] ?? '').toString();
+      final driveUrl = (uploaded['url'] ?? '').toString();
+      if (driveId.isEmpty || driveUrl.isEmpty) {
+        throw AttachmentException(
+          'Google Drive uploaded the file but did not return its link.',
+        );
+      }
+      return Attachment(
+        id: 'drive_$driveId',
+        name: (uploaded['name'] ?? f.name).toString(),
+        size: uploaded['size'] is num
+            ? (uploaded['size'] as num).toInt()
+            : bytes.length,
+        contentType: (uploaded['mimeType'] ?? type).toString(),
+        driveFileId: driveId,
+        driveUrl: driveUrl,
+      );
+    }
+
     if (bytes.length > kMaxAttachmentBytes) {
       throw AttachmentException(
         '"${f.name}" is too big (${formatBytes(bytes.length)}). '
@@ -137,6 +219,8 @@ class AttachmentService {
         .collection('files')
         .add({
           'ownerId': AuthService.currentUser!.uid,
+          'classId': classId,
+          'submissionOnly': submissionOnly,
           'name': f.name,
           'size': bytes.length,
           'contentType': type,
@@ -177,6 +261,11 @@ class AttachmentService {
   }
 
   static Future<Uint8List> fetchBytes(Attachment a) async {
+    if (a.isDrive) {
+      throw AttachmentException(
+        'This file is stored in Google Drive. Open it from Drive.',
+      );
+    }
     final d = await _db.collection('files').doc(a.id).get();
     final data = d.data()?['data'];
     if (data is Blob) return data.bytes;
@@ -184,13 +273,33 @@ class AttachmentService {
   }
 
   static Future<void> deleteFile(Attachment a) async {
+    if (a.isDrive) {
+      return; // Removing a reference must never delete the owner's Drive file.
+    }
     try {
       await _db.collection('files').doc(a.id).delete();
     } catch (_) {}
   }
 
   /// Opens a preview (images and text) with a Download button.
-  static Future<void> open(BuildContext context, Attachment a) {
+  static Future<void> open(BuildContext context, Attachment a) async {
+    if (a.isDrive) {
+      final url = a.driveUrl;
+      if (url == null ||
+          !await launchUrl(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          )) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not open this Google Drive file.'),
+            ),
+          );
+        }
+      }
+      return;
+    }
     return showDialog<void>(
       context: context,
       builder: (_) => _FileViewer(attachment: a),
@@ -230,6 +339,21 @@ class AttachmentService {
     Attachment a,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    if (a.isDrive) {
+      final url = a.driveUrl;
+      if (url == null ||
+          !await launchUrl(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          )) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not open this Google Drive file.'),
+          ),
+        );
+      }
+      return;
+    }
     try {
       final bytes = await fetchBytes(a);
       if (!context.mounted) return;
@@ -307,7 +431,7 @@ class _FileViewerState extends State<_FileViewer> {
                   child: Image.memory(
                     b,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) =>
+                    errorBuilder: (_, _, _) =>
                         const Text('Cannot preview this image.'),
                   ),
                 ),
@@ -414,7 +538,7 @@ class AttachmentTile extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: AppColors.text),
                     ),
                     Text(
-                      formatBytes(a.size),
+                      a.isDrive ? 'Google Drive' : formatBytes(a.size),
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textFaint,
@@ -434,7 +558,7 @@ class AttachmentTile extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.download, size: 20),
                   color: AppColors.textMuted,
-                  tooltip: 'Download',
+                  tooltip: a.isDrive ? 'Open in Google Drive' : 'Download',
                   onPressed: () =>
                       AttachmentService.downloadAttachment(context, a),
                 ),
@@ -474,12 +598,14 @@ class AttachmentPicker extends StatefulWidget {
   final ValueChanged<List<Attachment>> onChanged;
   final ValueChanged<bool>? onUploadingChanged;
   final bool submissionOnly;
+  final String classId;
   const AttachmentPicker({
     super.key,
     this.initial = const [],
     required this.onChanged,
     this.onUploadingChanged,
     this.submissionOnly = false,
+    required this.classId,
   });
 
   @override
@@ -493,10 +619,11 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
   String? _err;
 
   bool _validSubmissionFile(PlatformFile file) {
+    if (kIsWeb) {
+      return true; // Web files are stored in Drive; all types allowed.
+    }
     final bytes = file.bytes;
-    if (bytes == null ||
-        bytes.isEmpty ||
-        bytes.length > kMaxAttachmentBytes) {
+    if (bytes == null || bytes.isEmpty || bytes.length > kMaxAttachmentBytes) {
       return false;
     }
 
@@ -541,9 +668,11 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
 
     if (widget.submissionOnly &&
         files.any((file) => !_validSubmissionFile(file))) {
-      setState(() => _err =
-          'Please submit a valid link or file. '
-          'Accepted: JPG, PNG or PDF, up to 800 KB each.');
+      setState(
+        () => _err =
+            'Please submit a valid link or file. '
+            'Accepted: JPG, PNG or PDF, up to 800 KB each.',
+      );
       widget.onUploadingChanged?.call(false);
       return;
     }
@@ -554,6 +683,8 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
       try {
         final a = await AttachmentService.upload(
           f,
+          classId: widget.classId,
+          submissionOnly: widget.submissionOnly,
           onProgress: (v) {
             if (mounted) setState(() => p.progress = v);
           },
@@ -571,6 +702,23 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
       setState(() => _pending.remove(p));
     }
     if (mounted) widget.onUploadingChanged?.call(false);
+  }
+
+  Future<void> _addFromDrive() async {
+    setState(() => _err = null);
+    widget.onUploadingChanged?.call(true);
+    try {
+      final files = await AttachmentService.pickFromGoogleDrive();
+      if (!mounted || files.isEmpty) return;
+      final existingIds = _items.map((a) => a.driveFileId).toSet();
+      final added = files.where((f) => !existingIds.contains(f.driveFileId));
+      setState(() => _items.addAll(added));
+      widget.onChanged(List.of(_items));
+    } catch (e) {
+      if (mounted) setState(() => _err = e.toString());
+    } finally {
+      if (mounted) widget.onUploadingChanged?.call(false);
+    }
   }
 
   void _remove(Attachment a) {
@@ -592,7 +740,9 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                widget.submissionOnly
+                kIsWeb
+                    ? 'Attachments (all file types · stored in Google Drive)'
+                    : widget.submissionOnly
                     ? 'Attachments (JPG, PNG or PDF - max 800 KB each)'
                     : 'Attachments (any file - max 800 KB each)',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
@@ -600,9 +750,15 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
             ),
             TextButton.icon(
               onPressed: busy ? null : _add,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add file'),
+              icon: const Icon(Icons.upload_file, size: 18),
+              label: const Text('Device'),
             ),
+            if (kIsWeb)
+              TextButton.icon(
+                onPressed: busy ? null : _addFromDrive,
+                icon: const Icon(Icons.add_to_drive, size: 18),
+                label: const Text('Google Drive'),
+              ),
           ],
         ),
         for (final a in _items)
@@ -614,7 +770,9 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Saving ${p.name}...',
+                  kIsWeb
+                      ? 'Uploading ${p.name} to Google Drive...'
+                      : 'Saving ${p.name}...',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: AppColors.textMuted),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'message_service.dart';
 
+import 'message_service.dart';
 
 Future<void> showComposeMessageDialog(
   BuildContext context, {
@@ -53,10 +53,7 @@ Future<void> showComposeMessageDialog(
             onPressed: () {
               if (!(formKey.currentState?.validate() ?? false)) return;
 
-              MessageService.send(
-                toName: recipientName,
-                body: controller.text,
-              );
+              MessageService.send(toName: recipientName, body: controller.text);
 
               Navigator.of(dialogContext).pop();
               ScaffoldMessenger.of(context).showSnackBar(
