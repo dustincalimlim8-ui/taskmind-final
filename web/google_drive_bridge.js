@@ -11,8 +11,18 @@
   let tokenClient = null;
   let accessToken = null;
   let initialization = null;
+  let pickerInitialization = null;
 
   function loadScript(src) {
+    if (src.includes('accounts.google.com/gsi/client') &&
+        typeof window.google?.accounts?.oauth2?.initTokenClient === 'function') {
+      return Promise.resolve();
+    }
+
+    if (src.includes('apis.google.com/js/api.js') &&
+        typeof window.gapi?.load === 'function') {
+      return Promise.resolve();
+    }
     return new Promise((resolve, reject) => {
       const existing = document.querySelector(`script[src="${src}"]`);
       if (existing) {
@@ -33,29 +43,41 @@
 
   async function initialize() {
     if (initialization) return initialization;
-    initialization = (async () => {
-      await Promise.all([
-        loadScript('https://apis.google.com/js/api.js'),
-        loadScript('https://accounts.google.com/gsi/client')
-      ]);
-      await new Promise((resolve, reject) => {
-        gapi.load('picker', {
-          callback: resolve,
-          onerror: () => reject(new Error('Google Picker failed to initialize.'))
-        });
-      });
-      tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: config.clientId,
-        scope: SCOPE,
-        callback: () => {},
-        error_callback: error => console.error('Google OAuth error:', error)
-      });
-      return true;
-    })();
+
+    initialization = loadScript(
+      'https://accounts.google.com/gsi/client'
+    ).then(() => true);
+
     try {
       return await initialization;
     } catch (error) {
       initialization = null;
+      throw error;
+    }
+  }
+
+  async function initializePicker() {
+    if (pickerInitialization) return pickerInitialization;
+
+    pickerInitialization = (async () => {
+      await loadScript('https://apis.google.com/js/api.js');
+
+      await new Promise((resolve, reject) => {
+        gapi.load('picker', {
+          callback: resolve,
+          onerror: () => reject(
+            new Error('Google Picker failed to initialize.')
+          )
+        });
+      });
+
+      return true;
+    })();
+
+    try {
+      return await pickerInitialization;
+    } catch (error) {
+      pickerInitialization = null;
       throw error;
     }
   }
@@ -428,6 +450,8 @@
 
   async function openPicker() {
     await authorize();
+    await initializePicker();
+
     return new Promise((resolve, reject) => {
       try {
         const picker = new google.picker.PickerBuilder()

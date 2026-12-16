@@ -176,7 +176,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${work.points} points  â€¢  ${due == null ? 'No due date' : 'Due ${Ph.dateTime(due)} (PH time)'}',
+            '${work.points} points  \u2022  ${due == null ? 'No due date' : 'Due ${Ph.dateTime(due)} (PH time)'}',
             style: TextStyle(color: AppColors.textMuted),
           ),
           if (due != null)
@@ -237,7 +237,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Instructor: who submitted â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// --------------------- Instructor: who submitted ---------------------
 
 class _InstructorPanel extends StatefulWidget {
   final ClassRoom cls;
@@ -381,7 +381,7 @@ class _InstructorPanelState extends State<_InstructorPanel> {
                                           ? 'Submitted'
                                           : 'Not submitted')) +
                                 ((r.sub?.attachments.length ?? 0) > 0
-                                    ? '  â€¢  ${r.sub!.attachments.length} file(s)'
+                                    ? '  \u2022  ${r.sub!.attachments.length} file(s)'
                                     : ''),
                           ),
                           trailing: Row(
@@ -421,7 +421,7 @@ class _InstructorPanelState extends State<_InstructorPanel> {
   }
 }
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Student: submit work â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// --------------------- Student: submit work ---------------------
 
 class _SubmitForm extends StatefulWidget {
   final ClassWork work;

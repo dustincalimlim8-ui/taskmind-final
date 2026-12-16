@@ -184,6 +184,15 @@ class AuthService {
       photoBytes: photoBytes,
     );
     await _syncDirectory(fbUser.uid);
+
+    if (!kIsWeb) {
+      try {
+        await DriveBridge.initialize();
+      } catch (e) {
+        debugPrint('Google Drive restoration skipped: $e');
+      }
+    }
+
     AppData.start(fbUser.uid);
   }
 
@@ -311,11 +320,6 @@ class AuthService {
   }
 
   static Future<void> logout() async {
-    try {
-      DriveBridge.disconnect();
-    } catch (e) {
-      debugPrint('Unable to clear Drive session: $e');
-    }
     AppData.stop();
     currentUser = null;
     await _auth.signOut();

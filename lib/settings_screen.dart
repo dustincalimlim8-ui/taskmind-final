@@ -172,6 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = MediaQuery.sizeOf(context).width < 600;
     // Each section lists the words it can be found by.
     final sections = <_SettingsSection>[
       _SettingsSection(
@@ -192,7 +193,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       ValueListenableBuilder(
                         valueListenable: AuthService.currentUserNotifier,
@@ -211,7 +215,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
                       ElevatedButton(
                         onPressed: _photoBusy
                             ? null
@@ -233,7 +236,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(fontSize: 12),
                         ),
                       ),
-                      const SizedBox(width: 8),
                       OutlinedButton(
                         onPressed: _photoBusy
                             ? null
@@ -262,26 +264,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),
                   const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _InputField(
-                          label: 'Full Name',
-                          hintText: 'John Doe',
-                          controller: _nameController,
+                  if (mobile) ...[
+                    _InputField(
+                      label: 'Full Name',
+                      hintText: 'John Doe',
+                      controller: _nameController,
+                    ),
+                    const SizedBox(height: 16),
+                    _InputField(
+                      label: 'Email Address',
+                      hintText: 'johndoe@gmail.com',
+                      controller: _emailController,
+                      enabled: false,
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _InputField(
+                            label: 'Full Name',
+                            hintText: 'John Doe',
+                            controller: _nameController,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _InputField(
-                          label: 'Email Address',
-                          hintText: 'johndoe@gmail.com',
-                          controller: _emailController,
-                          enabled: false, // email is the account's login ID
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _InputField(
+                            label: 'Email Address',
+                            hintText: 'johndoe@gmail.com',
+                            controller: _emailController,
+                            enabled: false, // email is the account's login ID
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   const SizedBox(height: 16),
                   _InputField(
                     label: 'Bio',
@@ -430,74 +446,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0),
+        padding: EdgeInsets.symmetric(
+          horizontal: mobile ? 16 : 32,
+          vertical: mobile ? 16 : 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Top Bar Navigation & Search
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: const [
-                    Text(
-                      'Portal',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
+            if (mobile)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Portal > Settings',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text,
                     ),
-                    Icon(Icons.chevron_right, size: 16, color: Colors.grey),
-                    Text(
-                      'Settings',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                  ),
+                  const SizedBox(height: 12),
+                  AppSearchField(
+                    controller: _searchController,
+                    hintText: 'Search settings...',
+                    width: double.infinity,
+                    height: 44,
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ],
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: const [
+                      Text(
+                        'Portal',
+                        style: TextStyle(color: Colors.grey, fontSize: 13),
                       ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    AppSearchField(
-                      controller: _searchController,
-                      hintText: 'Search settings...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Icon(
-                        Icons.stars,
-                        size: 18,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.blueBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '2026',
+                      Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+                      Text(
+                        'Settings',
                         style: TextStyle(
-                          color: AppColors.accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      AppSearchField(
+                        controller: _searchController,
+                        hintText: 'Search settings...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Icon(
+                          Icons.stars,
+                          size: 18,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.blueBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '2026',
+                          style: TextStyle(
+                            color: AppColors.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             const SizedBox(height: 24),
 
             if (!anyMatch)
@@ -748,12 +790,12 @@ class _DriveConnectionCardState extends State<_DriveConnectionCard> {
   @override
   void initState() {
     super.initState();
-    _connected = kIsWeb && DriveBridge.isConnected;
+    _connected = DriveBridge.isConnected;
 
     _timer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (!mounted) return;
 
-      final next = kIsWeb && DriveBridge.isConnected;
+      final next = DriveBridge.isConnected;
 
       if (_connected != next) {
         setState(() => _connected = next);
@@ -768,7 +810,9 @@ class _DriveConnectionCardState extends State<_DriveConnectionCard> {
   }
 
   Future<void> _toggleConnection() async {
-    if (_busy || !kIsWeb) return;
+    if (_busy || !(kIsWeb || defaultTargetPlatform == TargetPlatform.android)) {
+      return;
+    }
 
     final uid = AuthService.currentUser?.uid;
     if (uid == null) return;
@@ -777,9 +821,11 @@ class _DriveConnectionCardState extends State<_DriveConnectionCard> {
 
     try {
       if (DriveBridge.isConnected) {
-        DriveBridge.disconnect();
+        await DriveBridge.disconnect();
       } else {
-        await DriveBridge.connect();
+        if (!await DriveBridge.connect()) {
+          throw StateError('Google Drive authorization was not completed.');
+        }
       }
 
       if (!mounted || AuthService.currentUser?.uid != uid) {
@@ -891,7 +937,7 @@ class _DriveConnectionCardState extends State<_DriveConnectionCard> {
           ),
         ),
         const SizedBox(height: 14),
-        if (!kIsWeb)
+        if (!(kIsWeb || defaultTargetPlatform == TargetPlatform.android))
           const Text(
             'Google Drive connection is currently available '
             'on the TaskMind website.',

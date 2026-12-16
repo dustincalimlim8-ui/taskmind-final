@@ -209,6 +209,130 @@ class _StudentGradesState extends State<_StudentGrades> {
                                 icon: Icons.school_outlined,
                                 text: 'Join a class to see your grades here.',
                               )
+                            : mobile
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: classes.map((c) {
+                                  final grade = pcts[c.id];
+                                  final classWorks = works
+                                      .where((w) => w.classId == c.id)
+                                      .toList();
+
+                                  final gradedCount = classWorks
+                                      .where((w) => mine[w.id]?.grade != null)
+                                      .length;
+
+                                  final String performance;
+                                  final Color statusColor;
+
+                                  if (grade == null) {
+                                    performance = 'No grades yet';
+                                    statusColor = AppColors.textMuted;
+                                  } else if (grade >= 90) {
+                                    performance = 'Excellent';
+                                    statusColor = AppColors.greenText;
+                                  } else if (grade >= 85) {
+                                    performance = 'Very Good';
+                                    statusColor = AppColors.greenText;
+                                  } else if (grade >= 80) {
+                                    performance = 'Good';
+                                    statusColor = AppColors.brand;
+                                  } else if (grade >= 75) {
+                                    performance = 'Satisfactory';
+                                    statusColor = AppColors.isDark
+                                        ? const Color(0xFFFCD34D)
+                                        : const Color(0xFF92600A);
+                                  } else {
+                                    performance = 'Needs Improvement';
+                                    statusColor = AppColors.redText;
+                                  }
+
+                                  return InkWell(
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            ClassPage(classId: c.id),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: AppColors.border,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            c.name,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.text,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Text(
+                                            'Current Grade',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            grade == null
+                                                ? '-'
+                                                : '${grade.toStringAsFixed(1)}%',
+                                            style: TextStyle(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.text,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              Icon(
+                                                grade == null
+                                                    ? Icons.remove
+                                                    : Icons.circle,
+                                                size: 10,
+                                                color: statusColor,
+                                              ),
+                                              Text(
+                                                performance,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: statusColor,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Graded Tasks: $gradedCount / ${classWorks.length}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              )
                             : Table(
                                 columnWidths: const {
                                   0: FlexColumnWidth(3),

@@ -65,3 +65,8 @@ app.*.map.json
 firebase-debug.log*
 node_modules/
 *.zip
+
+# Local backups
+*.bak
+Drive_Web_Optimization_Backup_*/
+TaskMind_Drive_Fix_Source.txt

@@ -95,6 +95,6 @@ Future<bool> connect() async {
   return result.toDart;
 }
 
-void disconnect() {
+Future<void> disconnect() async {
   _disconnectDrive();
 }

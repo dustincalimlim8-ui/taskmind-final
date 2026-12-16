@@ -22,4 +22,4 @@ bool isConnected() => false;
 
 Future<bool> connect() async => false;
 
-void disconnect() {}
+Future<void> disconnect() async {}
